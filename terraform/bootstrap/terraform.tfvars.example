@@ -1,0 +1,9 @@
+environment    = "dev"
+aws_account_id = "123456789012"
+aws_region     = "us-east-2"
+
+plan_policy_arns  = ["arn:aws:iam::123456789012:policy/localledger-dev-plan"]
+apply_policy_arns = ["arn:aws:iam::123456789012:policy/localledger-dev-apply"]
+
+# Set this only when the account already has a GitHub Actions OIDC provider.
+# existing_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"

@@ -1,0 +1,195 @@
+name: Deploy LocalLedger platform
+run-name: Deploy ${{ inputs.environment }} at ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: AWS environment
+        required: true
+        type: choice
+        options: [dev, prod]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  ENVIRONMENT: ${{ inputs.environment }}
+  TF_IN_AUTOMATION: 'true'
+  TF_WORKSPACE: default
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main' && github.run_attempt == 1
+    uses: ./.github/workflows/ci.yml
+
+  plan:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: ${{ format('{0}-plan', inputs.environment) }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_PLATFORM_VARIABLES: ${{ vars.TF_PLATFORM_VARIABLES }}
+    outputs:
+      plan_key: ${{ steps.plan.outputs.plan_key }}
+      bundle_sha256: ${{ steps.plan.outputs.bundle_sha256 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+      - name: Confirm main still points to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - uses: aws-actions/configure-aws-credentials@ec61189d14ec14c8efccab744f656cffd0e33f37 # v6.1.0
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
+          role-session-name: localledger-${{ github.run_id }}-plan
+      - name: Create the saved plan and review summary
+        id: plan
+        shell: bash
+        run: |
+          : "${AWS_REGION:?Missing AWS_REGION}" "${AWS_ACCOUNT_ID:?Missing AWS_ACCOUNT_ID}" "${TF_STATE_BUCKET:?Missing TF_STATE_BUCKET}"
+          umask 077
+          bundle="$RUNNER_TEMP/plan-bundle"
+          mkdir -p "$bundle"
+          settings="${TF_PLATFORM_VARIABLES:-}"
+          if [[ -z "$settings" ]]; then settings='{}'; fi
+          jq -e '
+            if type == "object" and (keys - ["alert_email", "custom_domain", "external_identity", "scheduled_job"] | length == 0)
+            then . else error("TF_PLATFORM_VARIABLES contains an unsupported key or is not an object") end
+          ' <<< "$settings" > "$RUNNER_TEMP/platform.tfvars.json"
+          terraform -chdir=terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="key=localledger/$ENVIRONMENT/terraform.tfstate" \
+            -backend-config="workspace_key_prefix=localledger/$ENVIRONMENT/workspaces"
+          if ! terraform -chdir=terraform plan -input=false -lock-timeout=3m \
+            -var="environment=$ENVIRONMENT" -var="aws_region=$AWS_REGION" -var="aws_account_id=$AWS_ACCOUNT_ID" \
+            -var-file="$RUNNER_TEMP/platform.tfvars.json" -out="$bundle/platform.tfplan" \
+            > "$RUNNER_TEMP/terraform-plan.log" 2>&1; then
+            echo '::error::Terraform plan failed. Reproduce the plan locally with the documented plan role to inspect diagnostics.'
+            exit 1
+          fi
+          cp terraform/.terraform/localledger-api.zip "$bundle/localledger-api.zip"
+          jq -n --arg environment "$ENVIRONMENT" --arg account "$AWS_ACCOUNT_ID" --arg region "$AWS_REGION" \
+            --arg bucket "$TF_STATE_BUCKET" --arg revision "$GITHUB_SHA" --arg workspace "$GITHUB_WORKSPACE" \
+            '{environment: $environment, account: $account, region: $region, bucket: $bucket, revision: $revision, workspace: $workspace}' \
+            > "$bundle/context.json"
+          {
+            echo '### Terraform plan resource actions'
+            printf '\nCommit `%s` · environment `%s`\n\n' "$GITHUB_SHA" "$ENVIRONMENT"
+            echo '| Address | Actions |'
+            echo '| --- | --- |'
+            terraform -chdir=terraform show -json "$bundle/platform.tfplan" | jq -r '
+              [.resource_changes[]? | select(.change.actions != ["no-op"] and .mode == "managed")] as $changes
+              | if ($changes | length) == 0 then "| No changes | — |"
+                else $changes[] | "| `\(.address | gsub("[|\u0000-\u001f]"; " "))` | \(.change.actions | join(" → ")) |"
+                end
+            '
+          } >> "$GITHUB_STEP_SUMMARY"
+          archive="$RUNNER_TEMP/platform-plan.tar.gz"
+          tar -czf "$archive" -C "$bundle" platform.tfplan localledger-api.zip context.json
+          key="localledger/$ENVIRONMENT/plans/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT.tar.gz"
+          aws s3api put-object --bucket "$TF_STATE_BUCKET" --key "$key" --body "$archive" --if-none-match '*' > /dev/null
+          printf 'plan_key=%s\nbundle_sha256=%s\n' "$key" "$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+      - name: Confirm approved commit is still current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - name: Confirm an independent reviewer approved this environment
+        if: inputs.environment == 'prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" | \
+            jq -e --arg environment "$ENVIRONMENT" --arg actor "$GITHUB_ACTOR" '
+              any(.[]; .state == "approved" and (.user.login != $actor) and any(.environments[]; .name == $environment))
+            ' > /dev/null
+      - uses: aws-actions/configure-aws-credentials@ec61189d14ec14c8efccab744f656cffd0e33f37 # v6.1.0
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
+          role-duration-seconds: 3600
+          role-session-name: localledger-${{ github.run_id }}-apply
+      - name: Retrieve and verify the reviewed plan
+        env:
+          PLAN_KEY: ${{ needs.plan.outputs.plan_key }}
+          BUNDLE_SHA256: ${{ needs.plan.outputs.bundle_sha256 }}
+        shell: bash
+        run: |
+          umask 077
+          bundle="$RUNNER_TEMP/plan-bundle"
+          archive="$RUNNER_TEMP/platform-plan.tar.gz"
+          mkdir -p "$bundle"
+          aws s3api get-object --bucket "$TF_STATE_BUCKET" --key "$PLAN_KEY" "$archive" > /dev/null
+          printf '%s  %s\n' "$BUNDLE_SHA256" "$archive" | sha256sum --check --status
+          tar -xzf "$archive" -C "$bundle" platform.tfplan localledger-api.zip context.json
+          jq -e --arg environment "$ENVIRONMENT" --arg account "$AWS_ACCOUNT_ID" --arg region "$AWS_REGION" \
+            --arg bucket "$TF_STATE_BUCKET" --arg revision "$GITHUB_SHA" --arg workspace "$GITHUB_WORKSPACE" \
+            '. == {environment: $environment, account: $account, region: $region, bucket: $bucket, revision: $revision, workspace: $workspace}' \
+            "$bundle/context.json" > /dev/null
+      - name: Apply the reviewed saved plan
+        shell: bash
+        run: |
+          terraform -chdir=terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="key=localledger/$ENVIRONMENT/terraform.tfstate" \
+            -backend-config="workspace_key_prefix=localledger/$ENVIRONMENT/workspaces"
+          cp "$RUNNER_TEMP/plan-bundle/localledger-api.zip" terraform/.terraform/localledger-api.zip
+          if ! terraform -chdir=terraform apply -input=false -lock-timeout=3m "$RUNNER_TEMP/plan-bundle/platform.tfplan" \
+            > "$RUNNER_TEMP/terraform-apply.log" 2>&1; then
+            echo '::error::Terraform apply failed. Inspect remote state and plan again from an authorized terminal before retrying.'
+            exit 1
+          fi
+      - name: Smoke-test the deployed platform
+        shell: bash
+        run: |
+          url="https://$(terraform -chdir=terraform output -raw cloudfront_domain_name)"
+          curl -fsS --retry 6 --retry-all-errors --max-time 20 "$url/" | grep -F 'LocalLedger platform' > /dev/null
+          curl -fsS --retry 6 --retry-all-errors --max-time 20 "$url/api/health" | jq -e '.status == "ok"' > /dev/null
+          status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/api/session")"
+          test "$status" = 401
+          status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/api/unknown")"
+          test "$status" = 404

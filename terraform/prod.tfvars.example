@@ -1,0 +1,9 @@
+environment    = "prod"
+aws_account_id = "210987654321"
+aws_region     = "us-east-2"
+
+# custom_domain = {
+#   hostname        = "ledger.example.com"
+#   certificate_arn = "arn:aws:acm:us-east-1:210987654321:certificate/12345678-1234-1234-1234-123456789012"
+# }
+# alert_email = "platform-alerts@example.com"
