@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "LocalLedger on AWS · Greenfield Proposal",
+    "locale": "en",
+    "output": ".archify/architecture-localledger-greenfield-20261204-200415/localledger-greenfield.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "browser", "type": "frontend", "label": "Browser app", "sublabel": "Sign in · manage ledger", "pos": [38, 218], "size": [143, 64] },
+    { "id": "cloudfront", "type": "cloud", "label": "CloudFront", "sublabel": "Global edge · one public URL", "pos": [257, 218], "size": [168, 64] },
+    { "id": "web_assets", "type": "database", "label": "S3 web assets", "sublabel": "Private origin · hashed assets", "pos": [257, 384], "size": [168, 64] },
+    { "id": "identity", "type": "security", "label": "Amazon Cognito", "sublabel": "Invite-only user pool", "pos": [554, 44], "size": [171, 64] },
+    { "id": "gateway", "type": "cloud", "label": "API Gateway HTTP API", "sublabel": "Regional · JWT authorizer", "pos": [554, 218], "size": [171, 64] },
+    { "id": "ledger_api", "type": "backend", "label": "Ledger API Lambda", "sublabel": "Node.js · live alias", "pos": [832, 218], "size": [168, 64] },
+    { "id": "ledger", "type": "database", "label": "DynamoDB ledger", "sublabel": "Owner keys · booking-date GSI", "pos": [1130, 218], "size": [177, 64] },
+    { "id": "monitoring", "type": "cloud", "label": "CloudWatch and SNS", "sublabel": "Metrics, logs and alarms", "pos": [554, 350], "size": [171, 64] },
+    { "id": "report_jobs", "type": "database", "label": "Optional report jobs", "sublabel": "DynamoDB · lease and status", "pos": [832, 457], "size": [168, 64] },
+    { "id": "stream_pipe", "type": "cloud", "label": "EventBridge Pipes", "sublabel": "Filter queued job records", "pos": [554, 457], "size": [171, 64] },
+    { "id": "report_queue", "type": "messagebus", "label": "SQS work queue", "sublabel": "Retries · dead-letter queue", "pos": [554, 622], "size": [171, 64] },
+    { "id": "report_worker", "type": "backend", "label": "Report worker Lambda", "sublabel": "Bounded concurrency", "pos": [832, 622], "size": [168, 64] },
+    { "id": "report_files", "type": "database", "label": "S3 report files", "sublabel": "Private · versioned objects", "pos": [1130, 622], "size": [177, 64] }
+  ],
+  "connections": [
+    { "id": "browser_to_edge", "from": "browser", "to": "cloudfront", "label": "HTTPS", "variant": "emphasis" },
+    { "id": "auth_code", "from": "browser", "to": "identity", "label": "OAuth code + PKCE", "variant": "security" },
+    { "id": "verify_token", "from": "identity", "to": "gateway", "label": "JWT signing keys", "variant": "security" },
+    { "id": "static_origin", "from": "cloudfront", "to": "web_assets", "label": "Signed via OAC", "variant": "security" },
+    { "id": "api_origin", "from": "cloudfront", "to": "gateway", "label": "Uncached /api", "variant": "emphasis" },
+    { "id": "scoped_api", "from": "gateway", "to": "ledger_api", "label": "JWT scopes", "variant": "emphasis" },
+    { "id": "owner_data", "from": "ledger_api", "to": "ledger", "label": "Reads and writes", "variant": "emphasis" },
+    { "id": "gateway_logs", "from": "gateway", "to": "monitoring", "label": "Access logs" },
+    { "id": "app_logs", "from": "ledger_api", "to": "monitoring", "label": "App metrics" },
+    { "id": "create_job", "from": "ledger_api", "to": "report_jobs", "label": "If exports enabled", "variant": "dashed" },
+    { "id": "job_stream", "from": "report_jobs", "to": "stream_pipe", "label": "Queued stream", "variant": "dashed" },
+    { "id": "send_queue", "from": "stream_pipe", "to": "report_queue", "label": "Send job keys", "variant": "dashed" },
+    { "id": "invoke_worker", "from": "report_queue", "to": "report_worker", "label": "Invoke worker", "variant": "dashed" },
+    { "id": "job_claim", "from": "report_worker", "to": "report_jobs", "label": "Lease and status" },
+    { "id": "query_report", "from": "report_worker", "to": "ledger", "label": "Date queries" },
+    { "id": "persist_report", "from": "report_worker", "to": "report_files", "label": "Write-once export" },
+    { "id": "download_report", "from": "browser", "to": "report_files", "label": "Signed download", "variant": "security", "fromSide": "bottom", "toSide": "bottom", "via": [[109.5, 751], [1218.5, 751]] }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "First release",
+      "items": [
+        "Invite users to a single private ledger each. Add the browser sign-in and manual transaction entry experience.",
+        "API Gateway validates access-token scopes. Lambda derives the owner from Cognito sub and authorizes each record access."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Ledger semantics",
+      "items": [
+        "Store amounts in minor units and update the date key with each write. Use an atomic idempotency receipt and conditional versions for edits.",
+        "Detail reads can be strongly consistent. The date index is eventually consistent. Choose managed PostgreSQL before implementation if accounting requirements call for it."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Optional exports",
+      "items": [
+        "Queue only accepted jobs. Scope worker reads by owner and use conditional leases, bounded concurrency, and a create-only upload.",
+        "Inspect both delivery and worker dead-letter queues. Replay aged jobs from the table. Issue a short-lived URL only for a completed report owned by the caller."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Deployment and recovery",
+      "items": [
+        "Start with one AWS region and separate dev and prod accounts. Use GitHub Actions OIDC roles and reviewed Terraform deployments.",
+        "Publish hashed assets ahead of the HTML entry point. Enable point-in-time recovery and rehearse an isolated restore."
+      ]
+    }
+  ]
+}
