@@ -4,9 +4,9 @@ LocalLedger keeps the Azure design's serverless split between a static browser o
 
 ## Component diagram
 
-![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)
+[![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)](https://ntanwir10.github.io/LocalLedger_AWS/)
 
-Open the [interactive Archify diagram](.archify/architecture-localledger-20261204-122021/localledger.html) to explore components, source links, and deployment notes. On GitHub, download the HTML and open it locally.
+Open the [interactive Archify diagram](https://ntanwir10.github.io/LocalLedger_AWS/) to explore components, source links, and deployment notes.
 
 The diagram uses the committed smoke platform at `c52e1ab` as its source. The purple dashed arrows show the API Lambda role's IAM grants to DynamoDB and the reports bucket. Both smoke endpoints return JSON without accessing either store.
 

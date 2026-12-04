@@ -6,9 +6,9 @@ The published Azure repository contained Terraform and architecture artifacts. T
 
 ## Architecture
 
-[![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)](ARCHITECTURE.md#component-diagram)
+[![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)](https://ntanwir10.github.io/LocalLedger_AWS/)
 
-The [architecture guide](ARCHITECTURE.md#component-diagram) includes an interactive view of the smoke baseline and the current ledger and report flow.
+[Open the interactive architecture diagram](https://ntanwir10.github.io/LocalLedger_AWS/) or read the [architecture guide](ARCHITECTURE.md#component-diagram) for the current ledger and report flow.
 
 ## Documentation
 
