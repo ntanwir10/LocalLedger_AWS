@@ -12,3 +12,8 @@ output "function_name" {
   description = "Name of the API Lambda function."
   value       = aws_lambda_function.api.function_name
 }
+
+output "alias_name" {
+  description = "Published API alias invoked by API Gateway."
+  value       = aws_lambda_alias.api.name
+}

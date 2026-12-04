@@ -65,6 +65,16 @@ resource "aws_cognito_resource_server" "this" {
     scope_name        = "session.read"
     scope_description = "Check the authenticated LocalLedger API session."
   }
+
+  scope {
+    scope_name        = "transactions.read"
+    scope_description = "Read transactions belonging to the signed-in owner."
+  }
+
+  scope {
+    scope_name        = "reports.write"
+    scope_description = "Request and retrieve reports belonging to the signed-in owner."
+  }
 }
 
 resource "aws_cognito_user_pool_client" "web" {

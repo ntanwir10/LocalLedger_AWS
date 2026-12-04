@@ -55,6 +55,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+      - name: Build and verify Lambda release archive
+        run: bash platform/package-lambdas.sh
       - uses: aws-actions/configure-aws-credentials@ec61189d14ec14c8efccab744f656cffd0e33f37 # v6.1.0
         with:
           aws-region: ${{ env.AWS_REGION }}
@@ -72,7 +77,7 @@ jobs:
           settings="${TF_PLATFORM_VARIABLES:-}"
           if [[ -z "$settings" ]]; then settings='{}'; fi
           jq -e '
-            if type == "object" and (keys - ["alert_email", "custom_domain", "external_identity", "scheduled_job"] | length == 0)
+            if type == "object" and (keys - ["alert_email", "custom_domain", "external_identity", "scheduled_job", "api_capacity", "report_worker_max_concurrency", "ledger_date_index_ready"] | length == 0)
             then . else error("TF_PLATFORM_VARIABLES contains an unsupported key or is not an object") end
           ' <<< "$settings" > "$RUNNER_TEMP/platform.tfvars.json"
           terraform -chdir=terraform init -input=false -lockfile=readonly \
@@ -87,7 +92,7 @@ jobs:
             echo '::error::Terraform plan failed. Reproduce the plan locally with the documented plan role to inspect diagnostics.'
             exit 1
           fi
-          cp terraform/.terraform/localledger-api.zip "$bundle/localledger-api.zip"
+          cp terraform/.terraform/localledger-lambdas.zip "$bundle/localledger-lambdas.zip"
           jq -n --arg environment "$ENVIRONMENT" --arg account "$AWS_ACCOUNT_ID" --arg region "$AWS_REGION" \
             --arg bucket "$TF_STATE_BUCKET" --arg revision "$GITHUB_SHA" --arg workspace "$GITHUB_WORKSPACE" \
             '{environment: $environment, account: $account, region: $region, bucket: $bucket, revision: $revision, workspace: $workspace}' \
@@ -105,7 +110,7 @@ jobs:
             '
           } >> "$GITHUB_STEP_SUMMARY"
           archive="$RUNNER_TEMP/platform-plan.tar.gz"
-          tar -czf "$archive" -C "$bundle" platform.tfplan localledger-api.zip context.json
+          tar -czf "$archive" -C "$bundle" platform.tfplan localledger-lambdas.zip context.json
           key="localledger/$ENVIRONMENT/plans/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT.tar.gz"
           aws s3api put-object --bucket "$TF_STATE_BUCKET" --key "$key" --body "$archive" --if-none-match '*' > /dev/null
           printf 'plan_key=%s\nbundle_sha256=%s\n' "$key" "$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -164,7 +169,7 @@ jobs:
           mkdir -p "$bundle"
           aws s3api get-object --bucket "$TF_STATE_BUCKET" --key "$PLAN_KEY" "$archive" > /dev/null
           printf '%s  %s\n' "$BUNDLE_SHA256" "$archive" | sha256sum --check --status
-          tar -xzf "$archive" -C "$bundle" platform.tfplan localledger-api.zip context.json
+          tar -xzf "$archive" -C "$bundle" platform.tfplan localledger-lambdas.zip context.json
           jq -e --arg environment "$ENVIRONMENT" --arg account "$AWS_ACCOUNT_ID" --arg region "$AWS_REGION" \
             --arg bucket "$TF_STATE_BUCKET" --arg revision "$GITHUB_SHA" --arg workspace "$GITHUB_WORKSPACE" \
             '. == {environment: $environment, account: $account, region: $region, bucket: $bucket, revision: $revision, workspace: $workspace}' \
@@ -177,7 +182,7 @@ jobs:
             -backend-config="region=$AWS_REGION" \
             -backend-config="key=localledger/$ENVIRONMENT/terraform.tfstate" \
             -backend-config="workspace_key_prefix=localledger/$ENVIRONMENT/workspaces"
-          cp "$RUNNER_TEMP/plan-bundle/localledger-api.zip" terraform/.terraform/localledger-api.zip
+          cp "$RUNNER_TEMP/plan-bundle/localledger-lambdas.zip" terraform/.terraform/localledger-lambdas.zip
           if ! terraform -chdir=terraform apply -input=false -lock-timeout=3m "$RUNNER_TEMP/plan-bundle/platform.tfplan" \
             > "$RUNNER_TEMP/terraform-apply.log" 2>&1; then
             echo '::error::Terraform apply failed. Inspect remote state and plan again from an authorized terminal before retrying.'
@@ -191,5 +196,12 @@ jobs:
           curl -fsS --retry 6 --retry-all-errors --max-time 20 "$url/api/health" | jq -e '.status == "ok"' > /dev/null
           status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/api/session")"
           test "$status" = 401
+          ledger_enabled="$(terraform -chdir=terraform output -json authentication | jq -r '.ledger_read_scope != null')"
+          if [[ "$ledger_enabled" == true ]]; then
+            status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/api/transactions")"
+            test "$status" = 401
+            status="$(curl -sS --max-time 20 -X POST -o /dev/null -w '%{http_code}' "$url/api/reports")"
+            test "$status" = 401
+          fi
           status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$url/api/unknown")"
           test "$status" = 404

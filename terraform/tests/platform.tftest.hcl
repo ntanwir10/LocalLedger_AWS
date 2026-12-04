@@ -26,6 +26,16 @@ run "development_platform" {
     condition     = output.reports_bucket_name == "localledger-dev-reports-123456789012-us-east-2"
     error_message = "The reports bucket must be scoped to the environment, account and region."
   }
+
+  assert {
+    condition     = local.ledger_routes_enabled && !var.ledger_date_index_ready
+    error_message = "Managed auth enables ledger routes while date access defaults to disabled."
+  }
+
+  assert {
+    condition     = output.api_alias_name == "live" && output.report_worker_alias_name == "live"
+    error_message = "The API and report worker must expose their published aliases."
+  }
 }
 
 run "production_with_external_identity_and_schedule" {
@@ -56,6 +66,33 @@ run "production_with_external_identity_and_schedule" {
   assert {
     condition     = output.web_url == "https://ledger.example.com" && output.authentication.issuer == var.external_identity.issuer && output.authentication.session_scope == "user_impersonation"
     error_message = "Production must expose the configured domain and exact issuer and scope."
+  }
+
+  assert {
+    condition     = !local.ledger_routes_enabled
+    error_message = "A legacy external issuer must leave the ledger routes disabled."
+  }
+}
+
+run "production_with_ledger_identity" {
+  command = plan
+
+  variables {
+    environment             = "prod"
+    ledger_date_index_ready = true
+    external_identity = {
+      issuer             = "https://example.com/tenant"
+      audiences          = ["example-client"]
+      session_scope      = "session"
+      owner_claim        = "oid"
+      ledger_read_scope  = "ledger.read"
+      report_write_scope = "report.write"
+    }
+  }
+
+  assert {
+    condition     = local.ledger_routes_enabled && local.ledger_owner_claim == "oid" && output.authentication.ledger_read_scope == "ledger.read" && output.authentication.report_write_scope == "report.write"
+    error_message = "A complete external issuer contract must enable ledger routes with its own claim and scopes."
   }
 }
 

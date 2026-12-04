@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "LocalLedger on AWS",
+    "locale": "en",
+    "output": ".archify/architecture-localledger-20261204-122021/localledger.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ntanwir10/LocalLedger_AWS.git",
+      "revision": "c52e1ab066c5114152c71f743115e5a4a4913821"
+    }
+  },
+  "components": [
+    {
+      "id": "client", "type": "frontend", "label": "Browser / client", "sublabel": "Smoke page or API client",
+      "pos": [38, 216], "size": [142, 64],
+      "sources": [
+        { "path": "platform/web/index.html", "line": 17, "end_line": 20 },
+        { "path": "docs/OPERATIONS.md", "line": 36, "end_line": 74, "label": "Authenticated session walkthrough" }
+      ]
+    },
+    {
+      "id": "edge", "type": "cloud", "label": "CloudFront", "sublabel": "Global HTTPS and path routing",
+      "pos": [265, 216], "size": [170, 64],
+      "sources": [
+        { "path": "terraform/modules/edge/main.tf", "line": 83, "end_line": 120 },
+        { "path": "terraform/modules/edge/main.tf", "line": 123, "end_line": 148 },
+        { "path": "terraform/modules/edge/rewrite.js", "line": 1, "end_line": 9 }
+      ]
+    },
+    {
+      "id": "site", "type": "database", "label": "S3 web origin", "sublabel": "Private bucket · index.html",
+      "pos": [265, 385], "size": [170, 64],
+      "sources": [
+        { "path": "terraform/modules/edge/main.tf", "line": 17, "end_line": 74 },
+        { "path": "terraform/modules/edge/main.tf", "line": 152, "end_line": 164 }
+      ]
+    },
+    {
+      "id": "issuer", "type": "security", "label": "JWT issuer", "sublabel": "Cognito or external OIDC",
+      "pos": [548, 48], "size": [166, 64],
+      "sources": [
+        { "path": "terraform/main.tf", "line": 1, "end_line": 9 },
+        { "path": "terraform/modules/identity/main.tf", "line": 27, "end_line": 36 },
+        { "path": "terraform/modules/identity/main.tf", "line": 59, "end_line": 99 }
+      ]
+    },
+    {
+      "id": "gateway", "type": "cloud", "label": "API Gateway HTTP API", "sublabel": "Public health · JWT session",
+      "pos": [548, 216], "size": [166, 64],
+      "sources": [
+        { "path": "terraform/modules/runtime/main.tf", "line": 80, "end_line": 109 },
+        { "path": "terraform/modules/runtime/main.tf", "line": 111, "end_line": 154 }
+      ]
+    },
+    {
+      "id": "api", "type": "backend", "label": "API Lambda", "sublabel": "Node.js 24 · index.handler",
+      "pos": [817, 216], "size": [158, 64],
+      "sources": [
+        { "path": "platform/api/index.mjs", "line": 1, "end_line": 32 },
+        { "path": "terraform/modules/runtime/main.tf", "line": 28, "end_line": 57 },
+        { "path": "terraform/modules/runtime/main.tf", "line": 59, "end_line": 78 }
+      ]
+    },
+    {
+      "id": "ledger", "type": "database", "label": "DynamoDB ledger", "sublabel": "ownerId / transactionId",
+      "pos": [1070, 146], "size": [154, 64],
+      "sources": [
+        { "path": "terraform/modules/data/main.tf", "line": 7, "end_line": 27 },
+        { "path": "terraform/modules/data/main.tf", "line": 86, "end_line": 101 },
+        { "path": "terraform/main.tf", "line": 11, "end_line": 18 }
+      ]
+    },
+    {
+      "id": "reports", "type": "database", "label": "S3 reports", "sublabel": "Private · versioned · TLS",
+      "pos": [1070, 290], "size": [154, 64],
+      "sources": [
+        { "path": "terraform/modules/data/main.tf", "line": 29, "end_line": 84 }
+      ]
+    },
+    {
+      "id": "monitoring", "type": "cloud", "label": "CloudWatch", "sublabel": "Logs, metrics and alarms",
+      "pos": [817, 385], "size": [158, 64],
+      "sources": [
+        { "path": "terraform/modules/runtime/main.tf", "line": 11, "end_line": 14 },
+        { "path": "terraform/modules/runtime/alarms.tf", "line": 1, "end_line": 39 },
+        { "path": "terraform/modules/data/main.tf", "line": 86, "end_line": 101 }
+      ]
+    },
+    {
+      "id": "sns", "type": "messagebus", "label": "SNS alerts", "sublabel": "Optional confirmed email",
+      "pos": [1070, 385], "size": [154, 64],
+      "sources": [
+        { "path": "terraform/monitoring.tf", "line": 1, "end_line": 38 }
+      ]
+    },
+    {
+      "id": "schedule", "type": "cloud", "label": "EventBridge Scheduler", "sublabel": "Only when configured",
+      "pos": [262, 548], "size": [176, 64],
+      "sources": [
+        { "path": "terraform/main.tf", "line": 55, "end_line": 64 },
+        { "path": "terraform/modules/automation/main.tf", "line": 33, "end_line": 69 }
+      ]
+    },
+    {
+      "id": "scheduled_lambda", "type": "external", "label": "Existing Lambda", "sublabel": "Configured target ARN",
+      "pos": [38, 548], "size": [142, 64],
+      "sources": [
+        { "path": "terraform/modules/automation/main.tf", "line": 45, "end_line": 61 }
+      ]
+    },
+    {
+      "id": "dlq", "type": "messagebus", "label": "SQS dead-letter queue", "sublabel": "Encrypted · 14-day retention",
+      "pos": [548, 548], "size": [166, 64],
+      "sources": [
+        { "path": "terraform/modules/automation/main.tf", "line": 11, "end_line": 15 },
+        { "path": "terraform/modules/automation/main.tf", "line": 54, "end_line": 84 }
+      ]
+    }
+  ],
+  "connections": [
+    { "from": "client", "to": "edge", "label": "HTTPS", "variant": "emphasis" },
+    { "from": "edge", "to": "gateway", "label": "/api and /api/*", "variant": "emphasis" },
+    { "from": "edge", "to": "site", "label": "SigV4 via OAC", "variant": "security" },
+    { "from": "client", "to": "issuer", "label": "Cognito PKCE test", "variant": "security" },
+    { "from": "issuer", "to": "gateway", "label": "JWT signing keys", "variant": "security" },
+    { "from": "gateway", "to": "api", "label": "Lambda proxy", "variant": "emphasis" },
+    { "from": "api", "to": "ledger", "label": "Table IAM grant", "variant": "dashed" },
+    { "from": "api", "to": "reports", "label": "Object IAM grant", "variant": "dashed" },
+    { "from": "gateway", "to": "monitoring", "label": "Access logs", "variant": "default" },
+    { "from": "api", "to": "monitoring", "label": "Logs / metrics", "variant": "default" },
+    { "from": "monitoring", "to": "sns", "label": "Alarm state" },
+    { "from": "schedule", "to": "scheduled_lambda", "label": "Invoke" },
+    { "from": "schedule", "to": "dlq", "label": "Delivery exhausted" },
+    { "from": "dlq", "to": "monitoring", "label": "Visible messages" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan", "title": "Edge and API",
+      "items": [
+        "CloudFront serves index.html for eligible extensionless page routes and forwards API requests with the bearer token and caching disabled.",
+        "GET /api/health is public. GET /api/session requires a valid JWT and the configured access-token scope. The Lambda checks subject and scope again.",
+        "The regional execute-api endpoint is also publicly routable and applies the same route authorization."
+      ]
+    },
+    {
+      "dot": "violet", "title": "Identity and storage",
+      "items": [
+        "Managed Cognito defaults to invite-only users and the ledger/session.read scope. An external issuer supplies its own audience and scope.",
+        "The static smoke page links to health. The operator walkthrough performs the code exchange with PKCE.",
+        "The two smoke endpoints perform no storage I/O. The Lambda role grants table actions and report-object reads and writes. The ledger has point-in-time recovery."
+      ]
+    },
+    {
+      "dot": "amber", "title": "Operations and deployment",
+      "items": [
+        "CloudWatch alarms cover API and Lambda failures, DynamoDB throttling and, when configured, the scheduler dead-letter queue.",
+        "GitHub Actions uses separate OIDC roles to plan and apply a saved Terraform plan. A bootstrapped S3 bucket holds plans and locked state.",
+        "Dev and prod use separate state keys and environment scopes. Production enables deletion protection on the ledger and managed Cognito pool."
+      ]
+    }
+  ]
+}

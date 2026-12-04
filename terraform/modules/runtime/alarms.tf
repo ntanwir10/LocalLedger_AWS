@@ -19,6 +19,24 @@ resource "aws_cloudwatch_metric_alarm" "gateway_errors" {
   }
 }
 
+resource "aws_cloudwatch_metric_alarm" "gateway_latency" {
+  alarm_name                            = "${var.name}-api-latency-p95"
+  alarm_description                     = "API Gateway p95 request latency exceeds the configured threshold."
+  namespace                             = "AWS/ApiGateway"
+  metric_name                           = "Latency"
+  extended_statistic                    = "p95"
+  period                                = 300
+  evaluation_periods                    = 1
+  threshold                             = var.api_capacity.p95_alarm_ms
+  comparison_operator                   = "GreaterThanThreshold"
+  treat_missing_data                    = "notBreaching"
+  evaluate_low_sample_count_percentiles = "ignore"
+  alarm_actions                         = local.alarm_actions
+  dimensions = {
+    ApiId = aws_apigatewayv2_api.http.id
+  }
+}
+
 resource "aws_cloudwatch_metric_alarm" "lambda" {
   for_each = toset(["Errors", "Throttles"])
 

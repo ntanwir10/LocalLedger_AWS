@@ -14,7 +14,7 @@ variable "api_endpoint" {
 }
 
 variable "index_file" {
-  description = "Absolute path to the static HTML entry point uploaded by Terraform."
+  description = "Path to the static HTML entry point uploaded by Terraform."
   type        = string
 }
 

@@ -7,5 +7,6 @@
 *.tfplan
 *.tfplan.*
 .env
+platform/node_modules/
 crash.log
 crash.*.log

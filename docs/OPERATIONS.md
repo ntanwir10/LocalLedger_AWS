@@ -73,6 +73,19 @@ unset access_token code verifier oauth_state
 
 Expect `{"authenticated":true}`. Verify rejection with an expired token or a token from a different audience, and use a valid token lacking the route scope to verify `403`. [Cognito OAuth endpoints and PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html) · [API Gateway JWT settings](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html)
 
+## Ledger and report routes
+
+Managed Cognito uses `sub` for ownership and grants the public client access to `ledger/transactions.read` and `ledger/reports.write`. Request the scope needed by the route during authorization. For an external issuer, configure a stable owner claim and both scopes from its verified access-token contract. An issuer configured only for sessions keeps the health and session routes.
+
+| Route | Required scope | Behavior |
+| --- | --- | --- |
+| `GET /api/transactions/{transactionId}` | Ledger read | Strongly consistent lookup within the caller's partition. |
+| `GET /api/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` | Ledger read | Descending results for up to 90 days. Optional `limit` is 1–100. Pass `nextCursor` as `cursor` with the same dates and limit. |
+| `POST /api/reports` | Report write | Submit JSON `from` and `to` dates and an `Idempotency-Key` header. A matching retry returns the same job ID. A reused key with a different date range returns `409`. |
+| `GET /api/reports/{jobId}` | Ledger read | Poll the caller's job. A succeeded job returns a signed download URL valid for up to five minutes. |
+
+Date listing and report creation return `503` until the [date index is verified and enabled](MIGRATION.md#verify-the-booking-date-index). Test with two users and a shared transaction ID to verify owner isolation. Use a synthetic report to verify the worker, then confirm the second user receives `404` for its job. Reports use NDJSON and fail with `SIZE_LIMIT_EXCEEDED` above 10,000 rows or 10 MiB. Use a smaller date range for a new request.
+
 ## Domain and frontend publishing
 
 1. Issue an ACM certificate in `us-east-1` that covers the public hostname. Configure `custom_domain.hostname` and `custom_domain.certificate_arn` and apply the reviewed change. [CloudFront TLS certificate requirements](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-https-requirements.html)
@@ -89,7 +102,21 @@ Expect `{"authenticated":true}`. Verify rejection with an expired token or a tok
 | API returns `429` or database requests throttle | Check API rate and burst limits, Lambda concurrency, and DynamoDB throttle metrics. Inspect the traffic pattern before changing a limit. |
 | Alarms appear without email | Check the SNS subscription status and confirm the email invite. Review topics and alarms in the environment account. |
 
-The default log retention is 14 days in dev and 30 days in prod. Alarms cover API 5xx responses, Lambda errors and throttles, and DynamoDB read/write throttling. Use `alert_email` for initial delivery and confirm the subscription. Keep test and production alert recipients separate where feasible.
+The default log retention is 14 days in dev and 30 days in prod. Alarms cover API 5xx responses and p95 latency, Lambda errors and throttles, DynamoDB throttling, and report delivery, queue age and dead-letter queues. Use `alert_email` for initial delivery and confirm the subscription. Keep test and production alert recipients separate where feasible.
+
+### Recover stalled report jobs
+
+Inspect the pipe, both dead-letter queues, the work queue age, and the worker log group. A stream outage can outlast DynamoDB Streams retention, leaving an aged job in the table even if the queues are empty. After addressing the cause, inspect aged queued jobs and expired running leases with an operator identity that can scan and read the report jobs table. Replaying also requires `sqs:SendMessage` on the environment's report work queue. [DynamoDB Streams and EventBridge Pipes](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-dynamodb.html)
+
+```sh
+npm ci --prefix platform --ignore-scripts
+jobs=$(terraform -chdir=terraform output -raw report_jobs_table_name)
+queue=$(terraform -chdir=terraform output -raw report_work_queue_url)
+node platform/scripts/reconcile-reports.mjs --table "$jobs" --queue-url "$queue"
+node platform/scripts/reconcile-reports.mjs --table "$jobs" --queue-url "$queue" --apply
+```
+
+The inspection defaults to jobs queued for at least 15 minutes and running leases expired for at least 15 minutes. It scans the jobs table in pages, so run it during low traffic. Replay rechecks each row and sends eligible keys directly to the work queue. The worker's conditional lease and write-once upload handle duplicate deliveries. Confirm job status and queue age before repeating. Keep report IDs, payloads, and signed URLs out of shared logs.
 
 ## Scheduled reports or maintenance
 

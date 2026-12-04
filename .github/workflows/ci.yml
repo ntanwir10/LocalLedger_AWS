@@ -29,8 +29,10 @@ jobs:
         with:
           terraform_version: '1.17.2'
           terraform_wrapper: false
-      - name: Test Lambda and CloudFront routing
-        run: node --test platform/api/*.test.mjs terraform/modules/edge/rewrite.test.mjs
+      - name: Build and verify Lambda release archive
+        run: bash platform/package-lambdas.sh
+      - name: Test API, worker, migration, and CloudFront routing
+        run: node --test platform/api/*.test.mjs platform/reports/*.test.mjs platform/scripts/*.test.mjs terraform/modules/edge/rewrite.test.mjs
       - name: Check Terraform formatting
         run: terraform -chdir=terraform fmt -check -recursive
       - name: Validate Terraform roots

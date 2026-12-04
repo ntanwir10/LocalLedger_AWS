@@ -59,9 +59,12 @@ variable "custom_domain" {
 variable "external_identity" {
   description = "Optional existing OIDC access-token contract. Omit to provision Cognito."
   type = object({
-    issuer        = string
-    audiences     = set(string)
-    session_scope = string
+    issuer             = string
+    audiences          = set(string)
+    session_scope      = string
+    owner_claim        = optional(string)
+    ledger_read_scope  = optional(string)
+    report_write_scope = optional(string)
   })
   default = null
 
@@ -73,6 +76,55 @@ variable "external_identity" {
       can(regex("^[^[:space:]]+$", var.external_identity.session_scope))
     )
     error_message = "Provide an HTTPS issuer, at least one non-empty audience, and a single access-token scope."
+  }
+
+  validation {
+    condition = var.external_identity == null ? true : (
+      alltrue([for value in [var.external_identity.owner_claim, var.external_identity.ledger_read_scope, var.external_identity.report_write_scope] : value == null]) ||
+      alltrue([for value in [var.external_identity.owner_claim, var.external_identity.ledger_read_scope, var.external_identity.report_write_scope] : can(regex("^[^[:space:]]+$", value))])
+    )
+    error_message = "Provide owner_claim, ledger_read_scope and report_write_scope together for the ledger and report routes, or omit all three for session-only access."
+  }
+}
+
+variable "api_capacity" {
+  description = "Gateway throttle targets, API Lambda memory in MiB, and p95 latency alarm in milliseconds."
+  type = object({
+    rate_limit   = optional(number, 25)
+    burst_limit  = optional(number, 50)
+    memory_mib   = optional(number, 128)
+    p95_alarm_ms = optional(number, 500)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = var.api_capacity.rate_limit > 0 && var.api_capacity.burst_limit >= 1 && floor(var.api_capacity.burst_limit) == var.api_capacity.burst_limit && var.api_capacity.p95_alarm_ms > 0
+    error_message = "Use a positive request rate, positive integer burst limit, and positive latency threshold."
+  }
+
+  validation {
+    condition     = var.api_capacity.memory_mib >= 128 && var.api_capacity.memory_mib <= 10240 && floor(var.api_capacity.memory_mib) == var.api_capacity.memory_mib
+    error_message = "Lambda memory must be an integer between 128 and 10240 MiB."
+  }
+}
+
+variable "ledger_date_index_ready" {
+  description = "Enable date listing and report creation after the transaction date index and booking-key backfill are verified."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "report_worker_max_concurrency" {
+  description = "Maximum concurrent SQS report worker invocations. Size using queue age and ledger-index throttles."
+  type        = number
+  default     = 2
+  nullable    = false
+
+  validation {
+    condition     = var.report_worker_max_concurrency >= 2 && var.report_worker_max_concurrency <= 1000 && floor(var.report_worker_max_concurrency) == var.report_worker_max_concurrency
+    error_message = "Report worker concurrency must be an integer between 2 and 1000."
   }
 }
 

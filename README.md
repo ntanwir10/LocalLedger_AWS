@@ -2,7 +2,13 @@
 
 LocalLedger's AWS infrastructure carries forward the serverless design from the original Azure repository. Terraform provisions the edge, API, identity, data, monitoring, and optional job scheduling. GitHub Actions verifies changes, deploys the saved plan with short-lived AWS credentials, and requires an independent production review.
 
-The published Azure repository contained Terraform and architecture artifacts. This repository deploys a working **platform smoke surface** with a static page, a public health endpoint, and an authenticated session endpoint. Those checks give a later application port a concrete infrastructure baseline. [Original Azure source](https://github.com/ntanwir10/localLedger/tree/705d8cd1e99e8eb55b591fa6397315e17ae04362)
+The published Azure repository contained Terraform and architecture artifacts. The AWS platform provides a static smoke page, health and session checks, and authenticated ledger reads and asynchronous reports. Date queries and report creation require verification of the target ledger index. [Original Azure source](https://github.com/ntanwir10/localLedger/tree/705d8cd1e99e8eb55b591fa6397315e17ae04362)
+
+## Architecture
+
+[![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)](ARCHITECTURE.md#component-diagram)
+
+The [architecture guide](ARCHITECTURE.md#component-diagram) includes an interactive view of the smoke baseline and the current ledger and report flow.
 
 ## Documentation
 
@@ -19,7 +25,10 @@ The published Azure repository contained Terraform and architecture artifacts. T
 .github/workflows/        Pull request checks and manual AWS deployments
 docs/                     Deployment, operations, and migration guides
 platform/
-  api/                    Node.js Lambda smoke handler and tests
+  api/                    Node.js API handler, ledger validation, and AWS storage
+  reports/                SQS report worker and tests
+  scripts/                Booking-key backfill and report job reconciliation
+  package-lambdas.sh       Verified ZIP build for the API and worker
   web/                    Static origin smoke page
 terraform/
   bootstrap/              State bucket, GitHub OIDC trust, and CI roles
@@ -28,6 +37,7 @@ terraform/
     data/                 DynamoDB ledger, private reports bucket, alarms
     edge/                 CloudFront, private site bucket, SPA routing
     identity/             Cognito user pool, public client, OAuth scope
+    reports/              Report jobs, stream delivery, work queues, and worker
     runtime/              HTTP API, Lambda, IAM, logs, alarms
   tests/                  Credential-free Terraform plans with mocked providers
   *.tf                    Shared application root for dev and prod
@@ -36,9 +46,10 @@ terraform/
 
 ## Validate locally
 
-Use Terraform and Node.js 24. The first `init` needs access to the Terraform registry to download the locked providers. The checks use neither cloud credentials nor remote state.
+Use Terraform, Node.js 24, `zip`, and `unzip`. The archive build and first Terraform initialization download locked dependencies. These checks run without cloud credentials or remote state.
 
 ```sh
+bash platform/package-lambdas.sh
 terraform fmt -check -recursive terraform
 terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
 terraform -chdir=terraform validate
@@ -46,7 +57,7 @@ terraform -chdir=terraform test
 terraform -chdir=terraform/bootstrap init -backend=false -input=false -lockfile=readonly
 terraform -chdir=terraform/bootstrap validate
 terraform -chdir=terraform/bootstrap test
-node --test platform/api/*.test.mjs terraform/modules/edge/rewrite.test.mjs
+node --test platform/api/*.test.mjs platform/reports/*.test.mjs platform/scripts/*.test.mjs terraform/modules/edge/rewrite.test.mjs
 ```
 
 ## Deploy development

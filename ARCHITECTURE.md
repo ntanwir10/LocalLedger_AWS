@@ -1,30 +1,39 @@
 # LocalLedger AWS architecture
 
-LocalLedger keeps the Azure design's serverless split between a static browser app, a small API, a user-partitioned ledger, and private report storage. The AWS repository implements that platform and includes a small smoke release for validating a deployment. Application behavior and compatibility depend on discovering the original deployed source and contracts. The reviewed Azure `master` commit is `705d8cd1e99e8eb55b591fa6397315e17ae04362`. [Azure source tree](https://github.com/ntanwir10/localLedger/tree/705d8cd1e99e8eb55b591fa6397315e17ae04362)
+LocalLedger keeps the Azure design's serverless split between a static browser origin, an API, a user-partitioned ledger, and private report storage. The AWS platform provides deployment smoke checks, owner-scoped transaction reads, and asynchronous report generation. Compatibility with the original application depends on recovering its deployed source and contracts. The reviewed Azure `master` commit is `705d8cd1e99e8eb55b591fa6397315e17ae04362`. [Azure source tree](https://github.com/ntanwir10/localLedger/tree/705d8cd1e99e8eb55b591fa6397315e17ae04362)
 
 ## Component diagram
 
+![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)
+
+Open the [interactive Archify diagram](.archify/architecture-localledger-20261204-122021/localledger.html) to explore components, source links, and deployment notes. On GitHub, download the HTML and open it locally.
+
+The diagram uses the committed smoke platform at `c52e1ab` as its source. The purple dashed arrows show the API Lambda role's IAM grants to DynamoDB and the reports bucket. Both smoke endpoints return JSON without accessing either store.
+
+### Ledger and report flow
+
 ```mermaid
 flowchart LR
-  User[Browser] -->|HTTPS| CDN[CloudFront]
-  User <-->|OAuth code and PKCE| IdP[Cognito or existing OIDC issuer]
-  CDN -->|Signed origin request| Site[(S3 static site)]
-  CDN -->|API path and bearer token| Gateway[API Gateway HTTP API]
-  IdP -.->|Issuer keys for JWT validation| Gateway
-  Gateway --> API[Node.js Lambda]
-  API -.->|Scoped runtime role| Table[(DynamoDB transactions)]
-  API -.->|Scoped runtime role| Reports[(S3 reports)]
-  Gateway --> Logs[CloudWatch logs and alarms]
-  API --> Logs
-  Table -.-> Logs
-  Logs --> SNS[SNS alarm topic]
-  SNS -.->|Confirmed subscription| Operator[Operator]
-  Scheduler[Optional EventBridge schedule] --> Worker[Existing Lambda worker]
-  Scheduler -->|Delivery failure after retries| DLQ[SQS dead-letter queue]
-  DLQ -.-> Logs
+  Client[Authenticated client] --> Edge[CloudFront]
+  Edge --> Gateway[HTTP API with JWT scopes]
+  Gateway --> API[API Lambda live alias]
+  API -->|Owner and transaction ID| Ledger[(Transactions table)]
+  API -->|Date listing after index verification| Index[(Owner and booking-date index)]
+  API -->|Idempotent creation after index verification| Jobs[(Report jobs table)]
+  Jobs -->|Queued job stream| Pipe[EventBridge Pipes]
+  Pipe -->|Job keys| Work[SQS work queue]
+  Pipe -->|Delivery failure| OutboxDLQ[Delivery dead-letter queue]
+  Work --> Worker[Worker Lambda live alias]
+  Work -->|Retries exhausted| WorkerDLQ[Worker dead-letter queue]
+  Worker -->|Owner-scoped pages| Index
+  Worker -->|Lease and status| Jobs
+  Worker -->|Write-once NDJSON| Bucket[(Private reports bucket)]
+  API -.->|Presign a succeeded report URL| Bucket
+  Client -->|Download with signed URL| Bucket
+  Operator[Operator replay] -->|Aged job keys from the jobs table| Work
 ```
 
-Dashed arrows from the runtime to storage show access granted to the application role. The smoke handler serves health and session endpoints, so neither endpoint reads or mutates ledger data. A later application port supplies record-level authorization and the ledger and report handlers.
+Terraform publishes changed Lambda versions from the reviewed ZIP and advances both `live` aliases. The API derives the owner from the verified JWT. The index is eventually consistent. Keep date listing and report creation disabled until [booking keys and index entries are verified](docs/MIGRATION.md#verify-the-booking-date-index). The worker holds a conditional job lease and writes objects with a create-only condition. [Stalled job recovery](docs/OPERATIONS.md#recover-stalled-report-jobs)
 
 ## Azure-to-AWS mapping
 
@@ -33,9 +42,9 @@ The checked-in Azure defaults were East US 2, Node.js 20, Static Web Apps Free, 
 | Azure source | AWS implementation |
 | --- | --- |
 | Static Web App and CORS to a separate Function App hostname | CloudFront routes browser pages to a private S3 REST origin through Origin Access Control and sends `/api` and `/api/*` to API Gateway. The same public URL serves both. Browser navigation falls back to the HTML entry point on the static behavior. API caching is disabled and the bearer token is forwarded. [Azure hosting](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/terraform/main.tf#L234-L292) · [CloudFront origin policy](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html) |
-| Linux Node.js Functions on a Y1 consumption plan | API Gateway HTTP API invokes Node.js 24 Lambda on two explicit routes. `GET /api/health` is public. `GET /api/session` checks the signature, issuer, audience, expiry, and required access-token scope at the gateway. The handler also checks for subject and scope in the authorizer context. [HTTP API JWT authorizers](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) |
-| Cosmos DB NoSQL, `ledger.transactions`, 400 RU/s, `/userId` partition and Session consistency by default | DynamoDB on-demand with string keys `ownerId` and `transactionId`, encryption at rest, and point-in-time recovery. Preserve the source owner and transaction ID pair. Application code can request a strongly consistent base-table read when a just-written entry must be visible immediately. [Azure ledger definition](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/terraform/main.tf#L69-L100) · [DynamoDB read consistency](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) |
-| Private `reports` Blob container sharing the Functions host storage account | A dedicated private, versioned S3 reports bucket with encryption and a TLS-only bucket policy. Lambda uses scoped IAM permissions. A report handler can issue short-lived presigned downloads after resolving the authenticated caller's ownership. [Azure Blob configuration](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/terraform/main.tf#L46-L67) · [S3 presigned URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) |
+| Linux Node.js Functions on a Y1 consumption plan | API Gateway invokes a Node.js 24 Lambda alias. `GET /api/health` is public. The session, ledger and report routes require their configured JWT scopes. The handler checks subject and scope again. [HTTP API JWT authorizers](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html) |
+| Cosmos DB NoSQL, `ledger.transactions`, 400 RU/s, `/userId` partition and Session consistency by default | DynamoDB on-demand with string keys `ownerId` and `transactionId`, encryption at rest, and point-in-time recovery. Detail reads are strongly consistent. Chronological listing and report generation query the eventually consistent index by owner and booking key. [Azure ledger definition](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/terraform/main.tf#L69-L100) · [DynamoDB read consistency](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) |
+| Private `reports` Blob container sharing the Functions host storage account | A dedicated private, versioned S3 reports bucket with encryption and a TLS-only bucket policy. Lambda uses scoped IAM permissions. The API issues a short-lived presigned URL after verifying the caller's ownership of a completed report. [Azure Blob configuration](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/terraform/main.tf#L46-L67) · [S3 presigned URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) |
 | Optional Entra registration and Function App authentication | A Cognito user pool with invite-only enrollment and a public OAuth client by default. An existing OIDC issuer can be configured with an explicit audience and access-token scope. The Azure README describes B2C, while Terraform defines an optional Entra application and a tenant-specific issuer. Verify deployed identity before choosing a migration path. [Azure app registration](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/terraform/main.tf#L133-L232) · [Cognito PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html) |
 | Application Insights and Log Analytics. The diagrams also show runbooks, scheduled reports, and email alerts | CloudWatch logs and alarms on the API, Lambda, and DynamoDB. SNS supports a confirmed email subscription. An optional EventBridge schedule can invoke an existing idempotent Lambda with a dead-letter queue for failed deliveries. [Original flowchart](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/localLedger_flowchart.md) · [Scheduler dead-letter queues](https://docs.aws.amazon.com/scheduler/latest/UserGuide/configuring-schedule-dlq.html) |
 | Azure Blob backend and GitHub CI/CD shown in the source diagram | A separately bootstrapped, encrypted and versioned S3 state bucket with S3-native locking. GitHub Actions uses distinct short-lived OIDC roles for planning and applying. Local development and production share the Terraform root and modules with separate state and role scopes. [Original architecture diagram](https://github.com/ntanwir10/localLedger/blob/705d8cd1e99e8eb55b591fa6397315e17ae04362/architecture%20diagram.png) · [Terraform S3 backend](https://developer.hashicorp.com/terraform/language/backend/s3) |
@@ -61,6 +70,6 @@ The static smoke page links to the health endpoint. The operator walkthrough per
 ## Design decisions and boundaries
 
 - **One primary region.** DynamoDB, Lambda, Cognito, queues, and buckets are regional. CloudFront terminates browser TLS at the edge. Select the primary region using customer data residency and recovery requirements. The examples use `us-east-2`.
-- **Two explicit API routes.** The `execute-api` hostname is publicly routable as the CloudFront origin, and the same authorizer applies when called directly. CloudFront is a delivery layer. API Gateway validates tokens, and application code must resolve verified identity to a stable owner and authorize every record and object access. A future requirement for a private API or direct regional WAF integration changes the API architecture. [API Gateway feature comparison](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html)
+- **Explicit API routes.** The `execute-api` hostname is publicly routable as the CloudFront origin, and the same authorizer applies when called directly. API Gateway validates tokens, and the API derives record and report owner keys from the verified JWT claim. An external issuer configured only for sessions leaves the ledger and report routes absent. [API Gateway feature comparison](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html)
 - **Confirm query and write behavior before importing.** DynamoDB fits owner-scoped reads and writes. Check how the source handles date ranges, report freshness, duplicate transactions, concurrent edits, and team membership. A date index can lag, and a read across multiple pages has no snapshot isolation. Choose PostgreSQL before migration if the verified workload requires joins and relational invariants. [DynamoDB consistency](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html)
 - **Keep state and artifacts separate.** The Terraform state bucket, web assets bucket, and report bucket each have different owners and access patterns. API access logs capture request IDs, routes, status, and latency. Keep payloads, tokens, and report URLs out of operational logs. [Deployment](docs/DEPLOYMENT.md) · [Recovery and retention](docs/OPERATIONS.md#data-protection-and-recovery)

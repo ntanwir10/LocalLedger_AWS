@@ -10,7 +10,17 @@ output "audience" {
 
 output "session_scope" {
   description = "Access-token scope required by the protected API session route."
-  value       = one(aws_cognito_resource_server.this.scope_identifiers)
+  value       = "${aws_cognito_resource_server.this.identifier}/session.read"
+}
+
+output "ledger_read_scope" {
+  description = "Scope for transaction list and lookup."
+  value       = "${aws_cognito_resource_server.this.identifier}/transactions.read"
+}
+
+output "report_write_scope" {
+  description = "Scope for submitting and downloading an owned report."
+  value       = "${aws_cognito_resource_server.this.identifier}/reports.write"
 }
 
 output "login_domain" {

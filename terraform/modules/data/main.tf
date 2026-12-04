@@ -4,6 +4,10 @@ terraform {
   }
 }
 
+locals {
+  date_index_name = "by-owner-booking-date"
+}
+
 resource "aws_dynamodb_table" "transactions" {
   name                        = "${var.name}-transactions"
   billing_mode                = "PAY_PER_REQUEST"
@@ -19,6 +23,27 @@ resource "aws_dynamodb_table" "transactions" {
   attribute {
     name = "transactionId"
     type = "S"
+  }
+
+  attribute {
+    name = "bookingKey"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name               = local.date_index_name
+    projection_type    = "INCLUDE"
+    non_key_attributes = ["bookingDate", "amountMinor", "currency", "description"]
+
+    key_schema {
+      attribute_name = "ownerId"
+      key_type       = "HASH"
+    }
+
+    key_schema {
+      attribute_name = "bookingKey"
+      key_type       = "RANGE"
+    }
   }
 
   point_in_time_recovery {
@@ -91,6 +116,26 @@ resource "aws_cloudwatch_metric_alarm" "throttling" {
   namespace           = "AWS/DynamoDB"
   metric_name         = each.key
   dimensions          = { TableName = aws_dynamodb_table.transactions.name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alert_topic_arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "date_index_throttling" {
+  for_each = toset(["ReadThrottleEvents", "WriteThrottleEvents"])
+
+  alarm_name        = "${var.name}-dynamodb-date-index-${each.key}"
+  alarm_description = "DynamoDB throttled requests on the LocalLedger booking-date index."
+  namespace         = "AWS/DynamoDB"
+  metric_name       = each.key
+  dimensions = {
+    TableName                = aws_dynamodb_table.transactions.name
+    GlobalSecondaryIndexName = local.date_index_name
+  }
   statistic           = "Sum"
   period              = 300
   evaluation_periods  = 1

@@ -25,9 +25,24 @@ Map verified issuer and subject or tenant-scoped Entra object ID to the existing
 ## 3. Rehearse transfer and prove reconciliation
 
 1. Export paginated Cosmos documents through a scoped, read-only identity. Copy only business files from the report container. Stage exports in restricted encrypted storage and record a manifest that identifies the source, capture window, object versions, and checksums.
-2. Transform to the target schema with deterministic keys and lossless amount handling. Preserve currency, decimal scale, transaction IDs, and the original meaning of booking dates. Reject missing owner mappings, unexpected key types, oversized items, and conflicting duplicate keys. Import in an isolated target with an operation that is safe to retry.
+2. Transform to the target schema with deterministic keys and lossless amount handling. Store `amountMinor` as an integer string, `currency` as a three-letter uppercase code, and `bookingDate` as a canonical UTC date. Preserve currency precision, transaction IDs, and the original meaning of booking dates. Reject missing owner mappings, unexpected key types, oversized items, and conflicting duplicate keys. Import in an isolated target with an operation that is safe to retry.
 3. Reconcile exact key sets, per-record canonical digests, totals by owner and currency, report bytes and checksums, and all ledger-to-document references. Rehearse backup restoration. Record the observed transfer and verification times.
 4. If a write freeze cannot fit the measured transfer, design and rehearse a delta path with updates and deletes. The default Cosmos latest-version change feed omits hard deletes. Treat confirmed delete tracking as a cutover requirement. [Cosmos change feed modes](https://learn.microsoft.com/en-us/azure/cosmos-db/change-feed-modes)
+
+### Verify the booking-date index
+
+Populate `bookingKey` for every imported or updated transaction with `deriveBookingKey(bookingDate, transactionId)` from [the ledger module](../platform/api/ledger.mjs). It combines the canonical UTC booking date and the transaction ID as `YYYY-MM-DD#transactionId`. Preserve the base table's `ownerId` and `transactionId` keys. Reject invalid keys before ingestion. DynamoDB omits items without an index key from global secondary indexes. [DynamoDB index behavior](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html)
+
+Freeze transaction imports and writers during the final base-table and index verification. Use a migration identity with `dynamodb:Scan` and `dynamodb:UpdateItem` on the target table and `dynamodb:Query` on its date index. Run the inspection first. Use the table and index names from the target deployment outputs.
+
+```sh
+npm ci --prefix platform --ignore-scripts
+node platform/scripts/backfill-booking-keys.mjs --table "$transactions_table"
+node platform/scripts/backfill-booking-keys.mjs --table "$transactions_table" --apply
+node platform/scripts/backfill-booking-keys.mjs --table "$transactions_table" --verify --index "$date_index"
+```
+
+Review invalid data, conflicting keys, and concurrent changes before retrying. The backfill conditionally adds missing keys. The verification pass checks the base items against the eventually consistent index. Wait for index propagation and rerun verification if any item is missing. After the verification and business reconciliation pass, set `ledger_date_index_ready = true` through the reviewed deployment. Keep deriving the key on later imports and writes.
 
 ## 4. Cut over with one writer
 

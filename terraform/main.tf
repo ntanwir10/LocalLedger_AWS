@@ -1,11 +1,16 @@
 locals {
-  name               = "localledger-${var.environment}"
-  use_cognito        = var.external_identity == null
-  log_retention_days = var.environment == "prod" ? 30 : 14
-  platform_source    = "${abspath(path.root)}/../platform"
-  identity_issuer    = local.use_cognito ? module.identity[0].issuer : var.external_identity.issuer
-  identity_audiences = local.use_cognito ? [module.identity[0].audience] : tolist(var.external_identity.audiences)
-  session_scope      = local.use_cognito ? module.identity[0].session_scope : var.external_identity.session_scope
+  name                  = "localledger-${var.environment}"
+  use_cognito           = var.external_identity == null
+  log_retention_days    = var.environment == "prod" ? 30 : 14
+  archive_path          = "${path.root}/.terraform/localledger-lambdas.zip"
+  archive_hash          = fileexists(local.archive_path) ? filebase64sha256(local.archive_path) : null
+  identity_issuer       = local.use_cognito ? module.identity[0].issuer : var.external_identity.issuer
+  identity_audiences    = local.use_cognito ? [module.identity[0].audience] : tolist(var.external_identity.audiences)
+  session_scope         = local.use_cognito ? module.identity[0].session_scope : var.external_identity.session_scope
+  ledger_read_scope     = local.use_cognito ? module.identity[0].ledger_read_scope : var.external_identity.ledger_read_scope
+  report_write_scope    = local.use_cognito ? module.identity[0].report_write_scope : var.external_identity.report_write_scope
+  ledger_owner_claim    = local.use_cognito ? "sub" : var.external_identity.owner_claim
+  ledger_routes_enabled = local.use_cognito ? true : var.external_identity.owner_claim != null
 }
 
 module "data" {
@@ -20,18 +25,44 @@ module "data" {
 module "runtime" {
   source = "./modules/runtime"
 
-  name                    = local.name
-  jwt_issuer              = local.identity_issuer
-  jwt_audience            = local.identity_audiences
-  session_scope           = local.session_scope
-  transactions_table_arn  = module.data.transactions_table_arn
-  transactions_table_name = module.data.transactions_table_name
-  reports_bucket_arn      = module.data.reports_bucket_arn
-  reports_bucket_name     = module.data.reports_bucket_name
-  alert_topic_arn         = aws_sns_topic.alarms.arn
-  log_retention_days      = local.log_retention_days
-  api_source_dir          = "${local.platform_source}/api"
-  archive_path            = "${abspath(path.root)}/.terraform/localledger-api.zip"
+  name                         = local.name
+  jwt_issuer                   = local.identity_issuer
+  jwt_audience                 = local.identity_audiences
+  session_scope                = local.session_scope
+  ledger_read_scope            = local.ledger_read_scope
+  report_write_scope           = local.report_write_scope
+  ledger_owner_claim           = local.ledger_owner_claim
+  ledger_routes_enabled        = local.ledger_routes_enabled
+  ledger_date_index_ready      = var.ledger_date_index_ready
+  transactions_table_arn       = module.data.transactions_table_arn
+  transactions_table_name      = module.data.transactions_table_name
+  transactions_date_index_name = module.data.transactions_date_index_name
+  reports_table_name           = module.reports.jobs_table_name
+  reports_table_arn            = module.reports.jobs_table_arn
+  reports_bucket_arn           = module.data.reports_bucket_arn
+  reports_bucket_name          = module.data.reports_bucket_name
+  alert_topic_arn              = aws_sns_topic.alarms.arn
+  log_retention_days           = local.log_retention_days
+  archive_path                 = local.archive_path
+  archive_hash                 = local.archive_hash
+  api_capacity                 = var.api_capacity
+}
+
+module "reports" {
+  source = "./modules/reports"
+
+  name                         = local.name
+  environment                  = var.environment
+  transactions_table_name      = module.data.transactions_table_name
+  transactions_table_arn       = module.data.transactions_table_arn
+  transactions_date_index_name = module.data.transactions_date_index_name
+  reports_bucket_name          = module.data.reports_bucket_name
+  reports_bucket_arn           = module.data.reports_bucket_arn
+  log_retention_days           = local.log_retention_days
+  alert_topic_arn              = aws_sns_topic.alarms.arn
+  archive_path                 = local.archive_path
+  archive_hash                 = local.archive_hash
+  worker_max_concurrency       = var.report_worker_max_concurrency
 }
 
 module "edge" {
@@ -39,8 +70,8 @@ module "edge" {
 
   name          = local.name
   api_endpoint  = module.runtime.api_endpoint
+  index_file    = "${path.root}/../platform/web/index.html"
   custom_domain = var.custom_domain
-  index_file    = "${local.platform_source}/web/index.html"
 }
 
 module "identity" {
