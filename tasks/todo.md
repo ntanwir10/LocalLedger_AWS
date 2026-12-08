@@ -1,10 +1,14 @@
-# LocalLedger review checklist
+# LocalLedger checklist
 
-- [x] Restore the root runtime and edge contract. Verify both Terraform roots initialize and validate.
-- [x] Wire scoped ledger and report routes and make Terraform own both aliases. Verify routes, scopes, and defaults in mocked plans and handler tests.
-- [x] Implement the queue worker and package both handlers with the locked dependencies. Verify ZIP loading, lease behavior, retries, and idempotency.
-- [x] Add booking-key backfill verification and stalled-job replay. Verify the index gate, conditional updates, and SQS replay with simulated AWS calls.
-- [x] Allow capacity overrides through the reviewed workflow and document the report roles and recovery steps. Check exact-archive apply wiring, required IAM actions, and workflow syntax.
-- [x] Run the complete local validation suite and reconcile every review finding.
-
-Local verification used Node.js 24 and Terraform 1.17.2. All 16 Node tests and six mocked Terraform tests passed. Both Terraform roots validated, the two Lambda builds matched by SHA-256, and Actionlint and formatting checks passed.
+- [x] Azure-to-AWS architecture and migration plan
+- [x] Greenfield proposal
+- [x] Platform review fixes (#1)
+- [x] Repository protections and Dependabot
+- [x] Architecture diagram re-pin (#13)
+- [x] Local Floci deploy and smoke checks (#15)
+- [x] Documentation and CI work in this PR
+- [ ] First real-AWS deployment (account choice, see `docs/DEPLOYMENT.md`)
+- [ ] Live-only checks on a real deployment
+- [ ] Decide arm64, API memory, CloudFront price class, WAF and customer-managed keys
+- [ ] Make `Floci integration` a required check after it passes reliably
+- [ ] Add a second reviewer so `prod` can deploy

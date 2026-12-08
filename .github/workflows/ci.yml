@@ -35,6 +35,11 @@ jobs:
         run: node --test platform/api/*.test.mjs platform/reports/*.test.mjs platform/scripts/*.test.mjs terraform/modules/edge/rewrite.test.mjs
       - name: Audit production dependencies
         run: npm audit --prefix platform --omit=dev --audit-level=high
+      - name: Lint workflows and shell scripts
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+          shellcheck platform/package-lambdas.sh terraform/floci/run.sh terraform/floci/smoke.sh
       - name: Check Terraform formatting
         run: terraform -chdir=terraform fmt -check -recursive
       - name: Validate Terraform roots
@@ -53,5 +58,43 @@ jobs:
           scan-type: config
           scan-ref: terraform
           severity: HIGH,CRITICAL
-          # shortcut: report-only until the first findings are triaged; set exit-code to 1 afterwards
-          exit-code: '0'
+          # Accepted findings are recorded with their reasons in .trivyignore and ARCHITECTURE.md.
+          trivyignores: .trivyignore
+          exit-code: '1'
+
+  floci:
+    name: Floci integration
+    needs: validate
+    # Deploys call this workflow from a manual dispatch; they do not need the local emulator run.
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+      - name: Start the Floci AWS emulator
+        run: |
+          docker run -d --name floci -p 127.0.0.1:4566:4566 \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            floci/floci:2.6.0@sha256:8e4febf54c41f18b68d7970e81143fea68ed5f50c54688fae0f23a122587a7b5
+          for _ in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' floci)" = healthy ] && exit 0
+            sleep 2
+          done
+          docker logs --tail 50 floci
+          exit 1
+      - name: Deploy the bootstrap and platform roots to Floci
+        run: bash terraform/floci/run.sh up
+      - name: Run smoke and end-to-end checks
+        run: bash terraform/floci/smoke.sh
+      - name: Show emulator logs
+        if: failure()
+        run: docker logs --tail 200 floci

@@ -2,6 +2,8 @@
 
 The bootstrap root creates the state bucket and GitHub Actions roles for one environment. The platform root deploys the AWS resources and the site and Lambda files from the same commit. Use separate AWS accounts for `dev` and `prod` so application data, state, and deployment permissions have separate account boundaries.
 
+No environment is deployed to AWS yet. The platform is validated locally on the Floci emulator ([Operations](OPERATIONS.md#run-the-platform-locally-with-floci)). The steps below apply to a first real deployment.
+
 ## 1. Prepare AWS permissions
 
 Before creating OIDC roles, create the four [GitHub environments and protection rules](#3-configure-github-environments). The environment variables can be set after bootstrap returns the role ARNs. The environment branch restrictions must already be in place when IAM begins trusting those environments.
@@ -103,13 +105,16 @@ flowchart LR
 
 ## 5. Repository settings
 
-Terraform and the workflows do not set these. Enable them in the GitHub repository.
+These settings are configured in the GitHub repository. Terraform and the workflows do not set them.
 
 | Setting | Value |
 | --- | --- |
-| Branch protection or ruleset on `main` | Require the `Validate platform` check and a pull request review. |
-| Environments | `dev-plan`, `dev`, `prod-plan`, and `prod`, as in step 3. |
-| Dependabot alerts | Enabled. `.github/dependabot.yml` opens weekly update pull requests for Actions, `platform` npm dependencies, and both Terraform roots. |
-| Actions policy | Require actions to be pinned to a full-length commit SHA. All workflows already pin them. |
+| Ruleset `protect-main` | Active on the default branch. Changes need a pull request with 0 required approvals, because the repository has one maintainer. The `Validate platform` check from GitHub Actions must pass. Force pushes and branch deletion are blocked. There are no bypass actors. |
+| Environments | `dev-plan`, `dev`, `prod-plan`, and `prod`, as in step 3. Each allows deployments from `main` only and has admin bypass disabled. `prod` requires the owner as reviewer and prevents self-review. |
+| Dependabot alerts | Enabled, with security updates. `.github/dependabot.yml` opens weekly update pull requests for Actions, `platform` npm dependencies, and both Terraform roots. |
+| Actions policy | Actions must be pinned to a full-length commit SHA. All workflows already pin them. |
+| Secret scanning | Enabled, with push protection. |
 
-Secret scanning and push protection are already enabled on this repository. CI adds an `npm audit` for production dependencies and a report-only Trivy scan of the Terraform configuration. Set the Trivy `exit-code` to `1` in `.github/workflows/ci.yml` after triaging the first findings.
+`prod` stays locked until a second reviewer exists, because the owner cannot approve their own deployment. `deploy.yml` also requires an approver other than the actor.
+
+CI runs an `npm audit` for production dependencies, actionlint for the workflows, shellcheck for `platform/package-lambdas.sh` and `terraform/floci/*.sh`, and a Trivy scan of the Terraform configuration. Trivy blocks on HIGH and CRITICAL findings except those recorded in `.trivyignore`. The accepted findings are in [Accepted risks and decisions](../ARCHITECTURE.md#accepted-risks-and-decisions). The non-required `Floci integration` job runs the Floci image, `terraform/floci/run.sh up` and `terraform/floci/smoke.sh` on pull requests and pushes to `main`.
