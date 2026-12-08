@@ -19,6 +19,7 @@ const LIST = "GET /api/transactions";
 const DETAIL = "GET /api/transactions/{transactionId}";
 const CREATE_REPORT = "POST /api/reports";
 const REPORT_STATUS = "GET /api/reports/{jobId}";
+const MAX_ACTIVE_REPORTS = 5;
 
 function reportRange(event) {
   try {
@@ -90,7 +91,16 @@ export function createHandler({ env = process.env, store = createStore({ env }) 
       if (route === CREATE_REPORT) {
         const range = reportRange(event);
         const jobId = digest(JSON.stringify([ownerId, idempotencyKey(event.headers)]));
-        const created = await store.createReport({ ownerId, jobId }, range);
+        const key = { ownerId, jobId };
+        const existing = await store.getReport(key);
+        if (existing) {
+          return existing.from === range.from && existing.to === range.to
+            ? response(202, { jobId }) : response(409, { message: "Idempotency-Key already used" });
+        }
+        if (await store.countActiveReports(ownerId) >= MAX_ACTIVE_REPORTS) {
+          return response(429, { message: "Too many reports in progress" });
+        }
+        const created = await store.createReport(key, range);
         return created ? response(202, { jobId }) : response(409, { message: "Idempotency-Key already used" });
       }
 
@@ -100,7 +110,10 @@ export function createHandler({ env = process.env, store = createStore({ env }) 
       }
       const key = { ownerId, jobId };
       const report = await store.getReport(key);
-      if (!report) return response(404, { message: "Not found" });
+      // DynamoDB TTL deletion lags, so hide expired reports here.
+      if (!report || (typeof report.expiresAt === "number" && report.expiresAt <= Math.floor(Date.now() / 1000))) {
+        return response(404, { message: "Not found" });
+      }
       const { from, to, status, createdAt, failureReason } = report;
       const view = { jobId, from, to, status, createdAt };
       if (status === "FAILED") view.failureReason = failureReason;
@@ -111,6 +124,7 @@ export function createHandler({ env = process.env, store = createStore({ env }) 
       return response(200, view);
     } catch (error) {
       if (error instanceof ClientError) return response(error.statusCode, { message: error.message });
+      console.error(JSON.stringify({ event: "api_error", route, error: error.name, message: error.message }));
       return response(500, { message: "Internal server error" });
     }
   };

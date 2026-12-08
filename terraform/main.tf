@@ -1,3 +1,5 @@
+data "aws_partition" "current" {}
+
 locals {
   name                  = "localledger-${var.environment}"
   use_cognito           = var.external_identity == null
@@ -11,6 +13,9 @@ locals {
   report_write_scope    = local.use_cognito ? module.identity[0].report_write_scope : var.external_identity.report_write_scope
   ledger_owner_claim    = local.use_cognito ? "sub" : var.external_identity.owner_claim
   ledger_routes_enabled = local.use_cognito ? true : var.external_identity.owner_claim != null
+  report_retention_days = 30
+  # Created by the bootstrap root.
+  permissions_boundary_arn = "arn:${data.aws_partition.current.partition}:iam::${var.aws_account_id}:policy/${local.name}-workload-boundary"
 }
 
 module "data" {
@@ -20,6 +25,8 @@ module "data" {
   reports_bucket_name = "${local.name}-reports-${var.aws_account_id}-${var.aws_region}"
   deletion_protection = var.environment == "prod"
   alert_topic_arn     = aws_sns_topic.alarms.arn
+
+  report_retention_days = local.report_retention_days
 }
 
 module "runtime" {
@@ -46,6 +53,8 @@ module "runtime" {
   archive_path                 = local.archive_path
   archive_hash                 = local.archive_hash
   api_capacity                 = var.api_capacity
+  report_retention_days        = local.report_retention_days
+  permissions_boundary_arn     = local.permissions_boundary_arn
 }
 
 module "reports" {
@@ -63,6 +72,7 @@ module "reports" {
   archive_path                 = local.archive_path
   archive_hash                 = local.archive_hash
   worker_max_concurrency       = var.report_worker_max_concurrency
+  permissions_boundary_arn     = local.permissions_boundary_arn
 }
 
 module "edge" {
@@ -92,4 +102,6 @@ module "automation" {
   expression        = var.scheduled_job.expression
   target_lambda_arn = var.scheduled_job.target_lambda_arn
   alert_topic_arn   = aws_sns_topic.alarms.arn
+
+  permissions_boundary_arn = local.permissions_boundary_arn
 }

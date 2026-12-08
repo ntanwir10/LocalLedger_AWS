@@ -22,3 +22,13 @@ output "apply_role_arn" {
   description = "Role for the <environment> GitHub environment."
   value       = aws_iam_role.github["apply"].arn
 }
+
+output "workload_boundary_policy_arn" {
+  description = "Permissions boundary the platform root must set on every workload role."
+  value       = aws_iam_policy.workload_boundary.arn
+}
+
+output "workload_roles_policy_arn" {
+  description = "Policy attached to the apply role that confines IAM writes to the boundary-bound workload roles."
+  value       = aws_iam_policy.workload_roles.arn
+}

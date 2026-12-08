@@ -31,7 +31,6 @@ variable "aws_region" {
 variable "github_repository" {
   description = "Case-sensitive GitHub owner and repository used in the OIDC subject."
   type        = string
-  default     = "ntanwir10/LocalLedger_AWS"
 
   validation {
     condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
@@ -42,7 +41,6 @@ variable "github_repository" {
 variable "github_owner_id" {
   description = "Immutable numeric GitHub owner ID included in the OIDC subject."
   type        = string
-  default     = "9935007"
 
   validation {
     condition     = can(regex("^[0-9]+$", var.github_owner_id))
@@ -53,7 +51,6 @@ variable "github_owner_id" {
 variable "github_repository_id" {
   description = "Immutable numeric GitHub repository ID included in the OIDC subject."
   type        = string
-  default     = "1475412226"
 
   validation {
     condition     = can(regex("^[0-9]+$", var.github_repository_id))

@@ -36,7 +36,8 @@ resource "aws_cloudwatch_log_group" "lambda" {
 }
 
 resource "aws_iam_role" "lambda" {
-  name = local.function_name
+  name                 = local.function_name
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -70,7 +71,7 @@ resource "aws_iam_role_policy" "lambda" {
       },
       {
         Effect   = "Allow"
-        Action   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"]
         Resource = var.reports_table_arn
       },
       {
@@ -101,6 +102,7 @@ resource "aws_lambda_function" "api" {
       TRANSACTIONS_DATE_INDEX = var.transactions_date_index_name
       REPORTS_TABLE_NAME      = var.reports_table_name
       REPORTS_BUCKET_NAME     = var.reports_bucket_name
+      REPORT_RETENTION_DAYS   = tostring(var.report_retention_days)
       }, var.ledger_routes_enabled ? {
       LEDGER_READ_SCOPE  = var.ledger_read_scope
       REPORT_WRITE_SCOPE = var.report_write_scope
@@ -151,6 +153,11 @@ resource "aws_apigatewayv2_stage" "default" {
       routeKey  = "$context.routeKey"
       status    = "$context.status"
       latencyMs = "$context.responseLatency"
+      sourceIp  = "$context.identity.sourceIp"
+
+      errorMessage     = "$context.error.message"
+      authorizerError  = "$context.authorizer.error"
+      integrationError = "$context.integrationErrorMessage"
     })
   }
 }

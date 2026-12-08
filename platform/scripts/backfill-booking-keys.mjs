@@ -100,7 +100,8 @@ async function main() {
 if (import.meta.main) {
   try {
     await main();
-  } catch {
+  } catch (error) {
+    console.error(`${error.name}: ${error.message}`);
     console.error("Booking key command failed. Usage: --table TABLE [--apply | --verify --index INDEX]");
     process.exitCode = 1;
   }

@@ -22,3 +22,8 @@ variable "alert_topic_arn" {
   description = "SNS destination for delivery alarms."
   type        = string
 }
+
+variable "permissions_boundary_arn" {
+  description = "Managed policy ARN that bounds the scheduler execution role."
+  type        = string
+}

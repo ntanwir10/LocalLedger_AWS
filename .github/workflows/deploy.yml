@@ -27,8 +27,39 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event.repository.default_branch == 'main' && github.run_attempt == 1
     uses: ./.github/workflows/ci.yml
 
-  plan:
+  package:
     needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      lambda_sha256: ${{ steps.package.outputs.lambda_sha256 }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+      - name: Build and verify Lambda release archive
+        id: package
+        shell: bash
+        run: |
+          bash platform/package-lambdas.sh
+          mkdir -p "$RUNNER_TEMP/lambda"
+          cp terraform/.terraform/localledger-lambdas.zip "$RUNNER_TEMP/lambda/localledger-lambdas.zip"
+          printf 'lambda_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/lambda/localledger-lambdas.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # upload-artifact skips hidden paths such as terraform/.terraform/, so upload from the temp copy.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: localledger-lambdas
+          path: ${{ runner.temp }}/lambda/localledger-lambdas.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  plan:
+    needs: [validate, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: ${{ format('{0}-plan', inputs.environment) }}
@@ -40,6 +71,7 @@ jobs:
       AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       TF_PLATFORM_VARIABLES: ${{ vars.TF_PLATFORM_VARIABLES }}
+      LAMBDA_SHA256: ${{ needs.package.outputs.lambda_sha256 }}
     outputs:
       plan_key: ${{ steps.plan.outputs.plan_key }}
       bundle_sha256: ${{ steps.plan.outputs.bundle_sha256 }}
@@ -55,11 +87,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: '24'
-      - name: Build and verify Lambda release archive
-        run: bash platform/package-lambdas.sh
+          name: localledger-lambdas
+          path: ${{ runner.temp }}/lambda
       - uses: aws-actions/configure-aws-credentials@ec61189d14ec14c8efccab744f656cffd0e33f37 # v6.1.0
         with:
           aws-region: ${{ env.AWS_REGION }}
@@ -85,6 +116,9 @@ jobs:
             -backend-config="region=$AWS_REGION" \
             -backend-config="key=localledger/$ENVIRONMENT/terraform.tfstate" \
             -backend-config="workspace_key_prefix=localledger/$ENVIRONMENT/workspaces"
+          printf '%s  %s\n' "$LAMBDA_SHA256" "$RUNNER_TEMP/lambda/localledger-lambdas.zip" | sha256sum --check --status
+          mkdir -p terraform/.terraform
+          cp "$RUNNER_TEMP/lambda/localledger-lambdas.zip" terraform/.terraform/localledger-lambdas.zip
           if ! terraform -chdir=terraform plan -input=false -lock-timeout=3m \
             -var="environment=$ENVIRONMENT" -var="aws_region=$AWS_REGION" -var="aws_account_id=$AWS_ACCOUNT_ID" \
             -var-file="$RUNNER_TEMP/platform.tfvars.json" -out="$bundle/platform.tfplan" \

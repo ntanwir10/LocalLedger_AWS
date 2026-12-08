@@ -23,7 +23,7 @@ resource "aws_sqs_queue" "work" {
   sqs_managed_sse_enabled    = true
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.failures["worker"].arn
-    maxReceiveCount     = 5
+    maxReceiveCount     = local.max_receive_count
   })
 }
 
@@ -36,7 +36,8 @@ resource "aws_sqs_queue_redrive_allow_policy" "worker_failures" {
 }
 
 resource "aws_iam_role" "pipe" {
-  name = local.pipe_name
+  name                 = local.pipe_name
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

@@ -1,6 +1,9 @@
 terraform {
   required_providers {
-    aws = { source = "hashicorp/aws" }
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 6.0"
+    }
   }
 }
 
@@ -15,7 +18,8 @@ resource "aws_sqs_queue" "delivery_failures" {
 }
 
 resource "aws_iam_role" "scheduler" {
-  name = var.name
+  name                 = var.name
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

@@ -1,3 +1,5 @@
+data "aws_partition" "current" {}
+
 locals {
   name              = "localledger-${var.environment}"
   state_key         = "localledger/${var.environment}/terraform.tfstate"
@@ -11,6 +13,13 @@ locals {
     plan  = "${var.environment}-plan"
     apply = var.environment
   }
+  partition = data.aws_partition.current.partition
+  workload_roles = {
+    for suffix in ["api", "report-worker", "report-pipe", "scheduled-job"] :
+    suffix => "arn:${local.partition}:iam::${var.aws_account_id}:role/${local.name}-${suffix}"
+  }
+  workload_boundary_arn = "arn:${local.partition}:iam::${var.aws_account_id}:policy/${local.name}-workload-boundary"
+  workload_roles_arn    = "arn:${local.partition}:iam::${var.aws_account_id}:policy/${local.name}-workload-roles"
   platform_policy_attachments = merge(
     { for arn in var.plan_policy_arns : "plan:${arn}" => { role = "plan", arn = arn } },
     { for arn in var.apply_policy_arns : "apply:${arn}" => { role = "apply", arn = arn } },
@@ -197,4 +206,118 @@ resource "aws_iam_role_policy_attachment" "platform" {
   for_each   = local.platform_policy_attachments
   role       = aws_iam_role.github[each.value.role].name
   policy_arn = each.value.arn
+}
+
+# Permissions boundary for the workload roles: the ceiling on what CI can ever grant them.
+resource "aws_iam_policy" "workload_boundary" {
+  name = "${local.name}-workload-boundary"
+  path = "/"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "Logs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "arn:${local.partition}:logs:${var.aws_region}:${var.aws_account_id}:log-group:/aws/lambda/${local.name}-*:*"
+      },
+      {
+        Sid    = "Tables"
+        Effect = "Allow"
+        Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"]
+        Resource = [
+          "arn:${local.partition}:dynamodb:${var.aws_region}:${var.aws_account_id}:table/${local.name}-*",
+          "arn:${local.partition}:dynamodb:${var.aws_region}:${var.aws_account_id}:table/${local.name}-*/index/*",
+        ]
+      },
+      {
+        Sid      = "TableStreams"
+        Effect   = "Allow"
+        Action   = ["dynamodb:DescribeStream", "dynamodb:GetRecords", "dynamodb:GetShardIterator", "dynamodb:ListStreams"]
+        Resource = "arn:${local.partition}:dynamodb:${var.aws_region}:${var.aws_account_id}:table/${local.name}-*/stream/*"
+      },
+      {
+        Sid      = "ReportObjects"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject"]
+        Resource = "arn:${local.partition}:s3:::${local.name}-reports-${var.aws_account_id}-${var.aws_region}/reports/*"
+      },
+      {
+        Sid      = "Queues"
+        Effect   = "Allow"
+        Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:SendMessage"]
+        Resource = "arn:${local.partition}:sqs:${var.aws_region}:${var.aws_account_id}:${local.name}-*"
+      },
+      {
+        # shortcut: the optional scheduler may target any function in the account/region; narrow to the configured target when pinned.
+        Sid      = "InvokeScheduledTarget"
+        Effect   = "Allow"
+        Action   = "lambda:InvokeFunction"
+        Resource = "arn:${local.partition}:lambda:${var.aws_region}:${var.aws_account_id}:function:*"
+      },
+    ]
+  })
+}
+
+# Lets the apply role manage only the workload roles, and only with the boundary attached.
+resource "aws_iam_policy" "workload_roles" {
+  name = "${local.name}-workload-roles"
+  path = "/"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [
+        {
+          Sid    = "ManageWorkloadRoles"
+          Effect = "Allow"
+          Action = [
+            "iam:GetRole", "iam:ListRoleTags", "iam:TagRole", "iam:UntagRole", "iam:GetRolePolicy",
+            "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole",
+            "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:DeleteRole",
+          ]
+          Resource = values(local.workload_roles)
+        },
+        {
+          Sid      = "WriteWorkloadRolesWithBoundary"
+          Effect   = "Allow"
+          Action   = ["iam:CreateRole", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:PutRolePermissionsBoundary"]
+          Resource = values(local.workload_roles)
+          Condition = {
+            StringEquals = { "iam:PermissionsBoundary" = local.workload_boundary_arn }
+          }
+        },
+        {
+          Sid      = "DenyRemovingBoundary"
+          Effect   = "Deny"
+          Action   = "iam:DeleteRolePermissionsBoundary"
+          Resource = values(local.workload_roles)
+        },
+        {
+          Sid      = "DenyEditingGuardrails"
+          Effect   = "Deny"
+          Action   = ["iam:CreatePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:DeletePolicy", "iam:DeletePolicyVersion"]
+          Resource = [local.workload_boundary_arn, local.workload_roles_arn]
+        },
+      ],
+      [for suffix, service in {
+        api           = "lambda.amazonaws.com"
+        report-worker = "lambda.amazonaws.com"
+        report-pipe   = "pipes.amazonaws.com"
+        scheduled-job = "scheduler.amazonaws.com"
+        } : {
+        Sid       = "PassRole${replace(suffix, "-", "")}"
+        Effect    = "Allow"
+        Action    = "iam:PassRole"
+        Resource  = local.workload_roles[suffix]
+        Condition = { StringEquals = { "iam:PassedToService" = service } }
+      }],
+    )
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "workload_roles" {
+  role       = aws_iam_role.github["apply"].name
+  policy_arn = aws_iam_policy.workload_roles.arn
 }

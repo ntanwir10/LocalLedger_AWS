@@ -2,6 +2,11 @@ environment    = "dev"
 aws_account_id = "123456789012"
 aws_region     = "us-east-2"
 
+# Forks: replace these three with your own values (gh api repos/OWNER/REPO --jq '.owner.id, .id').
+github_repository    = "ntanwir10/LocalLedger_AWS"
+github_owner_id      = "9935007"
+github_repository_id = "1475412226"
+
 plan_policy_arns  = ["arn:aws:iam::123456789012:policy/localledger-dev-plan"]
 apply_policy_arns = ["arn:aws:iam::123456789012:policy/localledger-dev-apply"]
 

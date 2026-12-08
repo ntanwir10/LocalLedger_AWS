@@ -1,25 +1,10 @@
 terraform {
   required_providers {
     aws = {
-      source = "hashicorp/aws"
+      source  = "hashicorp/aws"
+      version = ">= 6.0"
     }
   }
-}
-
-variable "name" {
-  description = "Resource name prefix for this environment."
-  type        = string
-}
-
-variable "web_url" {
-  description = "Public site URL without a trailing slash, used for the OAuth callback and logout."
-  type        = string
-}
-
-variable "deletion_protection" {
-  description = "Protect the user pool against accidental deletion."
-  type        = bool
-  default     = false
 }
 
 data "aws_region" "current" {}
@@ -30,6 +15,8 @@ resource "aws_cognito_user_pool" "this" {
   auto_verified_attributes = ["email"]
   deletion_protection      = var.deletion_protection ? "ACTIVE" : "INACTIVE"
   user_pool_tier           = "LITE"
+  # shortcut: MFA is optional because no browser sign-in UI can enroll TOTP yet, switch to "ON" once the browser client exists.
+  mfa_configuration = "OPTIONAL"
 
   admin_create_user_config {
     allow_admin_create_user_only = true
@@ -37,6 +24,10 @@ resource "aws_cognito_user_pool" "this" {
 
   username_configuration {
     case_sensitive = false
+  }
+
+  software_token_mfa_configuration {
+    enabled = true
   }
 
   account_recovery_setting {

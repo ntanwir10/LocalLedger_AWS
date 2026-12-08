@@ -6,7 +6,7 @@ The published Azure repository contained Terraform and architecture artifacts. T
 
 ## Architecture
 
-[![LocalLedger on AWS showing CloudFront, the static site, JWT-protected API, data permissions, monitoring, and optional scheduling](docs/localledger-architecture.svg)](https://ntanwir10.github.io/LocalLedger_AWS/)
+[![LocalLedger on AWS showing CloudFront, the static site, the JWT-protected API, the ledger and report jobs tables, the report queue, worker, and private reports bucket, monitoring, and optional scheduling](docs/localledger-architecture.svg)](https://ntanwir10.github.io/LocalLedger_AWS/)
 
 [Open the interactive architecture diagram](https://ntanwir10.github.io/LocalLedger_AWS/) or read the [architecture guide](ARCHITECTURE.md#component-diagram) for the current ledger and report flow.
 
@@ -17,21 +17,33 @@ The published Azure repository contained Terraform and architecture artifacts. T
 | [Architecture](ARCHITECTURE.md) | Azure-to-AWS mapping, component diagram, application flowchart, trust boundaries, and design choices |
 | [Deployment](docs/DEPLOYMENT.md) | State and IAM bootstrap, GitHub environments, the reviewed plan workflow, and permissions |
 | [Operations](docs/OPERATIONS.md) | Endpoint verification, Cognito sign-in, domains, alarms, scheduled jobs, costs, and recovery |
+| [AWS greenfield guide](docs/AWS_GREENFIELD.md) | Reference for a new LocalLedger product on fresh AWS accounts: ledger model choice, identity, and first-release scope |
 | [Azure migration](docs/MIGRATION.md) | Inventory, identity mapping, ledger and document transfers, reconciliation, cutover, and rollback |
 
 ## Repository layout
 
 ```text
-.github/workflows/        Pull request checks and manual AWS deployments
-docs/                     Deployment, operations, and migration guides
+.archify/                 Archify sources for the two interactive architecture diagrams
+.github/
+  workflows/              CI, deploy (reviewed AWS plan and apply), and architecture Pages publishing
+  dependabot.yml          Weekly dependency updates for Actions, npm, and Terraform
+docs/
+  DEPLOYMENT.md           State and IAM bootstrap, environments, and the reviewed plan workflow
+  OPERATIONS.md           Verification, alarms, retention, and recovery
+  MIGRATION.md            Azure-to-AWS migration
+  AWS_GREENFIELD.md       Greenfield build guide
+  policies/               Reference apply-role provisioning policy
+  localledger-architecture.svg, localledger-greenfield-architecture.svg
+                          Static diagram images
+tasks/                    Working plan and to-do notes
 platform/
   api/                    Node.js API handler, ledger validation, and AWS storage
   reports/                SQS report worker and tests
   scripts/                Booking-key backfill and report job reconciliation
-  package-lambdas.sh       Verified ZIP build for the API and worker
+  package-lambdas.sh      Verified ZIP build for the API and worker
   web/                    Static origin smoke page
 terraform/
-  bootstrap/              State bucket, GitHub OIDC trust, and CI roles
+  bootstrap/              State bucket, GitHub OIDC trust, CI roles, workload permissions boundary
   modules/
     automation/           Optional EventBridge schedule, DLQ, alarm
     data/                 DynamoDB ledger, private reports bucket, alarms

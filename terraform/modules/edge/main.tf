@@ -1,17 +1,18 @@
 terraform {
   required_providers {
     aws = {
-      source = "hashicorp/aws"
+      source  = "hashicorp/aws"
+      version = ">= 6.0"
     }
   }
 }
 
 locals {
   # AWS-managed policy IDs are shared by all distributions.
-  cache_disabled        = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
-  cache_control_headers = "83da9c7e-98b4-4e11-a168-04f0df8e2c65"
-  api_request_headers   = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
-  security_headers      = "67f7725c-6f97-4210-82d7-5512b31e9d03"
+  cache_disabled      = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+  caching_optimized   = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+  api_request_headers = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+  security_headers    = "67f7725c-6f97-4210-82d7-5512b31e9d03"
 }
 
 resource "aws_s3_bucket" "web" {
@@ -111,7 +112,7 @@ resource "aws_cloudfront_distribution" "web" {
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
-    cache_policy_id            = local.cache_control_headers
+    cache_policy_id            = local.caching_optimized
     response_headers_policy_id = local.security_headers
 
     function_association {
