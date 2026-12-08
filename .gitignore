@@ -10,3 +10,6 @@
 platform/node_modules/
 crash.log
 crash.*.log
+terraform/floci_override.tf
+terraform/bootstrap/floci_override.tf
+.terraform-floci/
