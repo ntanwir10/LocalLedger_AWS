@@ -33,6 +33,8 @@ jobs:
         run: bash platform/package-lambdas.sh
       - name: Test API, worker, migration, and CloudFront routing
         run: node --test platform/api/*.test.mjs platform/reports/*.test.mjs platform/scripts/*.test.mjs terraform/modules/edge/rewrite.test.mjs
+      - name: Audit production dependencies
+        run: npm audit --prefix platform --omit=dev --audit-level=high
       - name: Check Terraform formatting
         run: terraform -chdir=terraform fmt -check -recursive
       - name: Validate Terraform roots
@@ -45,3 +47,11 @@ jobs:
         run: |
           terraform -chdir=terraform/bootstrap test
           terraform -chdir=terraform test
+      - name: Scan Terraform for misconfigurations
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: terraform
+          severity: HIGH,CRITICAL
+          # shortcut: report-only until the first findings are triaged; set exit-code to 1 afterwards
+          exit-code: '0'

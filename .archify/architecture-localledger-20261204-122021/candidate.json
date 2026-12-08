@@ -8,156 +8,857 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/ntanwir10/LocalLedger_AWS.git",
-      "revision": "c52e1ab066c5114152c71f743115e5a4a4913821"
+      "revision": "7fcf98ad66cbc675fe69e5ff0191f1b1b3957d0a"
     }
   },
   "components": [
     {
-      "id": "client", "type": "frontend", "label": "Browser / client", "sublabel": "Smoke page or API client",
-      "pos": [38, 216], "size": [142, 64],
+      "id": "client",
+      "type": "frontend",
+      "label": "Browser / client",
+      "sublabel": "Static page + token",
+      "pos": [
+        38,
+        170
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "platform/web/index.html", "line": 17, "end_line": 20 },
-        { "path": "docs/OPERATIONS.md", "line": 36, "end_line": 74, "label": "Authenticated session walkthrough" }
+        {
+          "path": "platform/web/index.html",
+          "line": 17,
+          "end_line": 21
+        }
       ]
     },
     {
-      "id": "edge", "type": "cloud", "label": "CloudFront", "sublabel": "Global HTTPS and path routing",
-      "pos": [265, 216], "size": [170, 64],
+      "id": "issuer",
+      "type": "security",
+      "label": "Cognito or OIDC",
+      "sublabel": "Invite-only \u00b7 opt. TOTP",
+      "pos": [
+        38,
+        40
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/edge/main.tf", "line": 83, "end_line": 120 },
-        { "path": "terraform/modules/edge/main.tf", "line": 123, "end_line": 148 },
-        { "path": "terraform/modules/edge/rewrite.js", "line": 1, "end_line": 9 }
+        {
+          "path": "terraform/main.tf",
+          "line": 1,
+          "end_line": 18
+        },
+        {
+          "path": "terraform/modules/identity/main.tf",
+          "line": 27,
+          "end_line": 36
+        },
+        {
+          "path": "terraform/modules/identity/main.tf",
+          "line": 59,
+          "end_line": 80
+        }
       ]
     },
     {
-      "id": "site", "type": "database", "label": "S3 web origin", "sublabel": "Private bucket · index.html",
-      "pos": [265, 385], "size": [170, 64],
+      "id": "edge",
+      "type": "cloud",
+      "label": "CloudFront",
+      "sublabel": "Default \u2192 S3 \u00b7 /api \u2192 API",
+      "pos": [
+        288,
+        170
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/edge/main.tf", "line": 17, "end_line": 74 },
-        { "path": "terraform/modules/edge/main.tf", "line": 152, "end_line": 164 }
+        {
+          "path": "terraform/modules/edge/main.tf",
+          "line": 83,
+          "end_line": 150
+        },
+        {
+          "path": "terraform/modules/edge/rewrite.js",
+          "line": 1,
+          "end_line": 9
+        }
       ]
     },
     {
-      "id": "issuer", "type": "security", "label": "JWT issuer", "sublabel": "Cognito or external OIDC",
-      "pos": [548, 48], "size": [166, 64],
+      "id": "site",
+      "type": "database",
+      "label": "S3 web origin",
+      "sublabel": "Private \u00b7 OAC only",
+      "pos": [
+        288,
+        300
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/main.tf", "line": 1, "end_line": 9 },
-        { "path": "terraform/modules/identity/main.tf", "line": 27, "end_line": 36 },
-        { "path": "terraform/modules/identity/main.tf", "line": 59, "end_line": 99 }
+        {
+          "path": "terraform/modules/edge/main.tf",
+          "line": 17,
+          "end_line": 67
+        },
+        {
+          "path": "terraform/modules/edge/main.tf",
+          "line": 152,
+          "end_line": 164
+        }
       ]
     },
     {
-      "id": "gateway", "type": "cloud", "label": "API Gateway HTTP API", "sublabel": "Public health · JWT session",
-      "pos": [548, 216], "size": [166, 64],
+      "id": "gateway",
+      "type": "cloud",
+      "label": "API Gateway HTTP API",
+      "sublabel": "JWT authorizer \u00b7 6 routes",
+      "pos": [
+        538,
+        170
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/runtime/main.tf", "line": 80, "end_line": 109 },
-        { "path": "terraform/modules/runtime/main.tf", "line": 111, "end_line": 154 }
+        {
+          "path": "terraform/modules/runtime/main.tf",
+          "line": 127,
+          "end_line": 216
+        },
+        {
+          "path": "terraform/modules/runtime/main.tf",
+          "line": 1,
+          "end_line": 24
+        }
       ]
     },
     {
-      "id": "api", "type": "backend", "label": "API Lambda", "sublabel": "Node.js 24 · index.handler",
-      "pos": [817, 216], "size": [158, 64],
+      "id": "api",
+      "type": "backend",
+      "label": "API Lambda",
+      "sublabel": "Node 24 \u00b7 live alias",
+      "pos": [
+        788,
+        170
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "platform/api/index.mjs", "line": 1, "end_line": 32 },
-        { "path": "terraform/modules/runtime/main.tf", "line": 28, "end_line": 57 },
-        { "path": "terraform/modules/runtime/main.tf", "line": 59, "end_line": 78 }
+        {
+          "path": "platform/api/index.mjs",
+          "line": 45,
+          "end_line": 117
+        },
+        {
+          "path": "terraform/modules/runtime/main.tf",
+          "line": 38,
+          "end_line": 125
+        }
       ]
     },
     {
-      "id": "ledger", "type": "database", "label": "DynamoDB ledger", "sublabel": "ownerId / transactionId",
-      "pos": [1070, 146], "size": [154, 64],
+      "id": "ledger",
+      "type": "database",
+      "label": "Transactions table",
+      "sublabel": "Owner + transaction keys",
+      "pos": [
+        1038,
+        170
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/data/main.tf", "line": 7, "end_line": 27 },
-        { "path": "terraform/modules/data/main.tf", "line": 86, "end_line": 101 },
-        { "path": "terraform/main.tf", "line": 11, "end_line": 18 }
+        {
+          "path": "terraform/modules/data/main.tf",
+          "line": 11,
+          "end_line": 52
+        },
+        {
+          "path": "platform/api/storage.mjs",
+          "line": 32,
+          "end_line": 41
+        }
       ]
     },
     {
-      "id": "reports", "type": "database", "label": "S3 reports", "sublabel": "Private · versioned · TLS",
-      "pos": [1070, 290], "size": [154, 64],
+      "id": "gsi",
+      "type": "database",
+      "label": "by-owner-booking-date",
+      "sublabel": "GSI \u00b7 bookingKey sort",
+      "pos": [
+        1038,
+        300
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/data/main.tf", "line": 29, "end_line": 84 }
+        {
+          "path": "terraform/modules/data/main.tf",
+          "line": 33,
+          "end_line": 52
+        },
+        {
+          "path": "platform/api/storage.mjs",
+          "line": 43,
+          "end_line": 57
+        }
       ]
     },
     {
-      "id": "monitoring", "type": "cloud", "label": "CloudWatch", "sublabel": "Logs, metrics and alarms",
-      "pos": [817, 385], "size": [158, 64],
+      "id": "bucket",
+      "type": "database",
+      "label": "S3 reports bucket",
+      "sublabel": "Private \u00b7 NDJSON exports",
+      "pos": [
+        788,
+        40
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/runtime/main.tf", "line": 11, "end_line": 14 },
-        { "path": "terraform/modules/runtime/alarms.tf", "line": 1, "end_line": 39 },
-        { "path": "terraform/modules/data/main.tf", "line": 86, "end_line": 101 }
+        {
+          "path": "terraform/modules/data/main.tf",
+          "line": 54,
+          "end_line": 109
+        },
+        {
+          "path": "platform/api/storage.mjs",
+          "line": 122,
+          "end_line": 143
+        }
       ]
     },
     {
-      "id": "sns", "type": "messagebus", "label": "SNS alerts", "sublabel": "Optional confirmed email",
-      "pos": [1070, 385], "size": [154, 64],
+      "id": "jobs",
+      "type": "database",
+      "label": "Report jobs table",
+      "sublabel": "Stream NEW_IMAGE \u00b7 lease",
+      "pos": [
+        788,
+        300
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/monitoring.tf", "line": 1, "end_line": 38 }
+        {
+          "path": "terraform/modules/reports/main.tf",
+          "line": 12,
+          "end_line": 34
+        },
+        {
+          "path": "platform/api/storage.mjs",
+          "line": 59,
+          "end_line": 120
+        }
       ]
     },
     {
-      "id": "schedule", "type": "cloud", "label": "EventBridge Scheduler", "sublabel": "Only when configured",
-      "pos": [262, 548], "size": [176, 64],
+      "id": "pipes",
+      "type": "cloud",
+      "label": "EventBridge Pipes",
+      "sublabel": "Filter status QUEUED",
+      "pos": [
+        538,
+        300
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/main.tf", "line": 55, "end_line": 64 },
-        { "path": "terraform/modules/automation/main.tf", "line": 33, "end_line": 69 }
+        {
+          "path": "terraform/modules/reports/delivery.tf",
+          "line": 54,
+          "end_line": 109
+        }
       ]
     },
     {
-      "id": "scheduled_lambda", "type": "external", "label": "Existing Lambda", "sublabel": "Configured target ARN",
-      "pos": [38, 548], "size": [142, 64],
+      "id": "queue",
+      "type": "messagebus",
+      "label": "SQS work queue",
+      "sublabel": "Redrive after 5 receives",
+      "pos": [
+        538,
+        430
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/automation/main.tf", "line": 45, "end_line": 61 }
+        {
+          "path": "terraform/modules/reports/delivery.tf",
+          "line": 20,
+          "end_line": 36
+        }
       ]
     },
     {
-      "id": "dlq", "type": "messagebus", "label": "SQS dead-letter queue", "sublabel": "Encrypted · 14-day retention",
-      "pos": [548, 548], "size": [166, 64],
+      "id": "worker",
+      "type": "backend",
+      "label": "Report worker Lambda",
+      "sublabel": "live alias \u00b7 capped",
+      "pos": [
+        788,
+        430
+      ],
+      "size": [
+        150,
+        64
+      ],
       "sources": [
-        { "path": "terraform/modules/automation/main.tf", "line": 11, "end_line": 15 },
-        { "path": "terraform/modules/automation/main.tf", "line": 54, "end_line": 84 }
+        {
+          "path": "platform/reports/worker.mjs",
+          "line": 21,
+          "end_line": 83
+        },
+        {
+          "path": "terraform/modules/reports/main.tf",
+          "line": 88,
+          "end_line": 133
+        }
+      ]
+    },
+    {
+      "id": "dlq_delivery",
+      "type": "messagebus",
+      "label": "Outbox DLQ",
+      "sublabel": "Pipe delivery failures",
+      "pos": [
+        288,
+        430
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/reports/delivery.tf",
+          "line": 12,
+          "end_line": 19
+        },
+        {
+          "path": "terraform/modules/reports/delivery.tf",
+          "line": 79,
+          "end_line": 94
+        }
+      ]
+    },
+    {
+      "id": "dlq_worker",
+      "type": "messagebus",
+      "label": "Worker DLQ",
+      "sublabel": "maxReceiveCount 5",
+      "pos": [
+        538,
+        560
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/reports/delivery.tf",
+          "line": 12,
+          "end_line": 36
+        }
+      ]
+    },
+    {
+      "id": "replay",
+      "type": "external",
+      "label": "Operator replay script",
+      "sublabel": "reconcile-reports.mjs",
+      "pos": [
+        288,
+        560
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "platform/scripts/reconcile-reports.mjs",
+          "line": 1,
+          "end_line": 102
+        }
+      ]
+    },
+    {
+      "id": "monitoring",
+      "type": "cloud",
+      "label": "CloudWatch alarms",
+      "sublabel": "API, Lambda, DDB, queues",
+      "pos": [
+        788,
+        560
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/runtime/alarms.tf",
+          "line": 1,
+          "end_line": 57
+        },
+        {
+          "path": "terraform/modules/reports/alarms.tf",
+          "line": 1,
+          "end_line": 46
+        },
+        {
+          "path": "terraform/modules/data/main.tf",
+          "line": 111,
+          "end_line": 146
+        }
+      ]
+    },
+    {
+      "id": "sns",
+      "type": "messagebus",
+      "label": "SNS alert topic",
+      "sublabel": "Optional email subscriber",
+      "pos": [
+        1038,
+        560
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/monitoring.tf",
+          "line": 1,
+          "end_line": 38
+        }
+      ]
+    },
+    {
+      "id": "scheduler",
+      "type": "cloud",
+      "label": "EventBridge Scheduler",
+      "sublabel": "Only when configured",
+      "pos": [
+        538,
+        690
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/automation/main.tf",
+          "line": 7,
+          "end_line": 69
+        }
+      ]
+    },
+    {
+      "id": "sched_dlq",
+      "type": "messagebus",
+      "label": "Scheduler DLQ",
+      "sublabel": "Delivery failures",
+      "pos": [
+        788,
+        690
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/automation/main.tf",
+          "line": 11,
+          "end_line": 15
+        },
+        {
+          "path": "terraform/modules/automation/main.tf",
+          "line": 58,
+          "end_line": 84
+        }
+      ]
+    },
+    {
+      "id": "sched_target",
+      "type": "external",
+      "label": "Existing Lambda",
+      "sublabel": "Configured target ARN",
+      "pos": [
+        538,
+        820
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/automation/main.tf",
+          "line": 45,
+          "end_line": 61
+        }
+      ]
+    },
+    {
+      "id": "boundary",
+      "type": "security",
+      "label": "Permissions boundary",
+      "sublabel": "workload-boundary policy",
+      "pos": [
+        38,
+        430
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/bootstrap/main.tf",
+          "line": 134,
+          "end_line": 200
+        }
+      ]
+    },
+    {
+      "id": "roles",
+      "type": "security",
+      "label": "Four workload roles",
+      "sublabel": "API, worker, pipe, sched.",
+      "pos": [
+        38,
+        560
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/modules/runtime/main.tf",
+          "line": 38,
+          "end_line": 48
+        },
+        {
+          "path": "terraform/modules/reports/main.tf",
+          "line": 41,
+          "end_line": 52
+        },
+        {
+          "path": "terraform/modules/reports/delivery.tf",
+          "line": 38,
+          "end_line": 52
+        }
+      ]
+    },
+    {
+      "id": "gha",
+      "type": "external",
+      "label": "GitHub Actions",
+      "sublabel": "Package \u00b7 plan \u00b7 apply",
+      "pos": [
+        38,
+        690
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": ".github/workflows/deploy.yml",
+          "line": 30,
+          "end_line": 60
+        },
+        {
+          "path": ".github/workflows/deploy.yml",
+          "line": 118,
+          "end_line": 207
+        },
+        {
+          "path": "terraform/bootstrap/main.tf",
+          "line": 134,
+          "end_line": 159
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "type": "database",
+      "label": "S3 state bucket",
+      "sublabel": "State + saved plans",
+      "pos": [
+        288,
+        690
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "terraform/bootstrap/main.tf",
+          "line": 20,
+          "end_line": 132
+        }
       ]
     }
   ],
   "connections": [
-    { "from": "client", "to": "edge", "label": "HTTPS", "variant": "emphasis" },
-    { "from": "edge", "to": "gateway", "label": "/api and /api/*", "variant": "emphasis" },
-    { "from": "edge", "to": "site", "label": "SigV4 via OAC", "variant": "security" },
-    { "from": "client", "to": "issuer", "label": "Cognito PKCE test", "variant": "security" },
-    { "from": "issuer", "to": "gateway", "label": "JWT signing keys", "variant": "security" },
-    { "from": "gateway", "to": "api", "label": "Lambda proxy", "variant": "emphasis" },
-    { "from": "api", "to": "ledger", "label": "Table IAM grant", "variant": "dashed" },
-    { "from": "api", "to": "reports", "label": "Object IAM grant", "variant": "dashed" },
-    { "from": "gateway", "to": "monitoring", "label": "Access logs", "variant": "default" },
-    { "from": "api", "to": "monitoring", "label": "Logs / metrics", "variant": "default" },
-    { "from": "monitoring", "to": "sns", "label": "Alarm state" },
-    { "from": "schedule", "to": "scheduled_lambda", "label": "Invoke" },
-    { "from": "schedule", "to": "dlq", "label": "Delivery exhausted" },
-    { "from": "dlq", "to": "monitoring", "label": "Visible messages" }
+    {
+      "id": "client_edge",
+      "from": "client",
+      "to": "edge",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "id": "client_issuer",
+      "from": "client",
+      "to": "issuer",
+      "label": "PKCE sign-in",
+      "variant": "security"
+    },
+    {
+      "id": "issuer_gateway",
+      "from": "issuer",
+      "to": "gateway",
+      "label": "JWT keys",
+      "variant": "security"
+    },
+    {
+      "id": "edge_site",
+      "from": "edge",
+      "to": "site",
+      "label": "OAC",
+      "variant": "security"
+    },
+    {
+      "id": "edge_gateway",
+      "from": "edge",
+      "to": "gateway",
+      "label": "/api, /api/*",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gateway_api",
+      "from": "gateway",
+      "to": "api",
+      "label": "JWT scopes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api_ledger",
+      "from": "api",
+      "to": "ledger",
+      "label": "GetItem",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api_gsi",
+      "from": "api",
+      "to": "gsi",
+      "label": "Query"
+    },
+    {
+      "id": "api_jobs",
+      "from": "api",
+      "to": "jobs",
+      "label": "Get/Put/Query",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api_bucket",
+      "from": "api",
+      "to": "bucket",
+      "label": "Presigned GET",
+      "variant": "dashed"
+    },
+    {
+      "id": "jobs_pipes",
+      "from": "jobs",
+      "to": "pipes",
+      "label": "Stream",
+      "variant": "dashed"
+    },
+    {
+      "id": "pipes_queue",
+      "from": "pipes",
+      "to": "queue",
+      "label": "QUEUED keys",
+      "variant": "dashed"
+    },
+    {
+      "id": "pipes_dlq_delivery",
+      "from": "pipes",
+      "to": "dlq_delivery",
+      "label": "Failed",
+      "variant": "dashed"
+    },
+    {
+      "id": "queue_worker",
+      "from": "queue",
+      "to": "worker",
+      "label": "Invoke",
+      "variant": "dashed"
+    },
+    {
+      "id": "queue_dlq_worker",
+      "from": "queue",
+      "to": "dlq_worker",
+      "label": "5 receives",
+      "variant": "dashed"
+    },
+    {
+      "id": "worker_jobs",
+      "from": "worker",
+      "to": "jobs",
+      "label": "Lease"
+    },
+    {
+      "id": "worker_gsi",
+      "from": "worker",
+      "to": "gsi",
+      "label": "Query"
+    },
+    {
+      "id": "worker_bucket",
+      "from": "worker",
+      "to": "bucket",
+      "label": "PutObject",
+      "fromSide": "right",
+      "toSide": "right"
+    },
+    {
+      "id": "replay_queue",
+      "from": "replay",
+      "to": "queue",
+      "label": "Re-send"
+    },
+    {
+      "id": "dlq_worker_monitoring",
+      "from": "dlq_worker",
+      "to": "monitoring",
+      "label": "Visible"
+    },
+    {
+      "id": "worker_monitoring",
+      "from": "worker",
+      "to": "monitoring",
+      "label": "Metrics"
+    },
+    {
+      "id": "monitoring_sns",
+      "from": "monitoring",
+      "to": "sns",
+      "label": "Alarm"
+    },
+    {
+      "id": "scheduler_sched_target",
+      "from": "scheduler",
+      "to": "sched_target",
+      "label": "Invoke"
+    },
+    {
+      "id": "scheduler_sched_dlq",
+      "from": "scheduler",
+      "to": "sched_dlq",
+      "label": "Exhausted"
+    },
+    {
+      "id": "sched_dlq_monitoring",
+      "from": "sched_dlq",
+      "to": "monitoring",
+      "label": "Visible"
+    },
+    {
+      "id": "boundary_roles",
+      "from": "boundary",
+      "to": "roles",
+      "label": "Caps",
+      "variant": "security"
+    },
+    {
+      "id": "gha_roles",
+      "from": "gha",
+      "to": "roles",
+      "label": "Apply",
+      "variant": "security"
+    },
+    {
+      "id": "gha_state",
+      "from": "gha",
+      "to": "state",
+      "label": "Saved plan"
+    }
   ],
   "cards": [
     {
-      "dot": "cyan", "title": "Edge and API",
+      "dot": "cyan",
+      "title": "Edge and API",
       "items": [
-        "CloudFront serves index.html for eligible extensionless page routes and forwards API requests with the bearer token and caching disabled.",
-        "GET /api/health is public. GET /api/session requires a valid JWT and the configured access-token scope. The Lambda checks subject and scope again.",
-        "The regional execute-api endpoint is also publicly routable and applies the same route authorization."
+        "CloudFront serves the private S3 origin through OAC on the default behavior and sends /api and /api/* to the HTTP API with caching disabled and viewer headers forwarded, Host excluded. The default behavior uses CachingOptimized in the working tree.",
+        "GET /api/health is public. GET /api/session needs session.read. GET /api/transactions, GET /api/transactions/{transactionId} and GET /api/reports/{jobId} need transactions.read. POST /api/reports needs reports.write. The Lambda checks the scope again."
       ]
     },
     {
-      "dot": "violet", "title": "Identity and storage",
+      "dot": "violet",
+      "title": "Identity",
       "items": [
-        "Managed Cognito defaults to invite-only users and the ledger/session.read scope. An external issuer supplies its own audience and scope.",
-        "The static smoke page links to health. The operator walkthrough performs the code exchange with PKCE.",
-        "The two smoke endpoints perform no storage I/O. The Lambda role grants table actions and report-object reads and writes. The ledger has point-in-time recovery."
+        "A managed Cognito pool is invite-only and exposes the session.read, transactions.read and reports.write scopes. TOTP MFA is OPTIONAL in the working tree. An external OIDC issuer can replace it.",
+        "The API Gateway JWT authorizer validates issuer and audience. The ledger owner comes from the verified sub claim."
       ]
     },
     {
-      "dot": "amber", "title": "Operations and deployment",
+      "dot": "emerald",
+      "title": "Report pipeline",
       "items": [
-        "CloudWatch alarms cover API and Lambda failures, DynamoDB throttling and, when configured, the scheduler dead-letter queue.",
-        "GitHub Actions uses separate OIDC roles to plan and apply a saved Terraform plan. A bootstrapped S3 bucket holds plans and locked state.",
-        "Dev and prod use separate state keys and environment scopes. Production enables deletion protection on the ledger and managed Cognito pool."
+        "The API only reads and writes job rows and signs short-lived download URLs. Only the worker holds PutObject on the reports bucket.",
+        "A job insert with status QUEUED passes the Pipes filter into the SQS work queue. The worker leases the job, reads the GSI and writes NDJSON. Jobs expire by TTL and reports by a 30-day lifecycle rule, both working tree."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Monitoring",
+      "items": [
+        "Alarms cover API 5xx and p95 latency, API and worker Lambda errors and throttles, DynamoDB and GSI throttling, pipe failures, queue age and both DLQs, all notifying one SNS topic."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Trust and deployment",
+      "items": [
+        "Bootstrap creates the workload permissions boundary. The four workload roles carry it in the working tree. GitHub OIDC plan and apply roles exchange a saved plan through the S3 state bucket, and the package job holds no AWS credentials.",
+        "Pinned to the committed HEAD. The boundary, TTL, lifecycle and MFA details exist only in the working tree."
       ]
     }
   ]

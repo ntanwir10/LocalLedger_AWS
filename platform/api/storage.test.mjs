@@ -10,6 +10,7 @@ const env = {
   TRANSACTIONS_DATE_INDEX: "date-index",
   REPORTS_TABLE_NAME: "jobs",
   REPORTS_BUCKET_NAME: "reports",
+  REPORT_RETENTION_DAYS: "30",
 };
 
 test("the DynamoDB store uses owner keys, bounded dates, and lease-checked transitions", async () => {
@@ -75,4 +76,27 @@ test("a duplicate creation reads the existing request and a duplicate upload pre
   assert.equal(await store.reportObjectExists(key), false);
   await store.uploadReport(key, "");
   assert.equal(await store.downloadUrl(key), "signed");
+});
+
+test("createReport sets a TTL from REPORT_RETENTION_DAYS and fails closed without it", async () => {
+  const puts = [];
+  const ddb = { async send(command) { puts.push(command.input); return {}; } };
+  const before = Math.floor(Date.now() / 1000);
+  await createStore({ env, ddb }).createReport(key, range);
+  assert.ok(puts[0].Item.expiresAt >= before + 30 * 86400 && puts[0].Item.expiresAt <= before + 30 * 86400 + 5);
+  for (const days of [undefined, "", "0", "-1", "1.5", "abc"]) {
+    await assert.rejects(createStore({ env: { ...env, REPORT_RETENTION_DAYS: days }, ddb }).createReport(key, range));
+  }
+  assert.equal(puts.length, 1);
+});
+
+test("countActiveReports sums paginated filtered COUNT queries for the owner", async () => {
+  const pages = [{ Count: 2, LastEvaluatedKey: key }, { Count: 1 }];
+  const calls = [];
+  const ddb = { async send(command) { calls.push(command.input); return pages.shift(); } };
+  assert.equal(await createStore({ env, ddb }).countActiveReports(key.ownerId), 3);
+  assert.equal(calls[0].Select, "COUNT");
+  assert.equal(calls[0].FilterExpression, "#status IN (:queued, :running)");
+  assert.equal(calls[0].ExpressionAttributeValues[":owner"], key.ownerId);
+  assert.deepEqual(calls[1].ExclusiveStartKey, key);
 });

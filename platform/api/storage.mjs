@@ -58,11 +58,33 @@ export function createStore({
 
     getReport,
 
+    async countActiveReports(ownerId) {
+      // shortcut: concurrent creates can briefly exceed the cap, use a per-owner counter item with a conditional update if strict enforcement is needed.
+      let count = 0;
+      let lastKey;
+      do {
+        const result = await ddb.send(new QueryCommand({
+          TableName: env.REPORTS_TABLE_NAME,
+          KeyConditionExpression: "#owner = :owner",
+          FilterExpression: "#status IN (:queued, :running)",
+          ExpressionAttributeNames: { "#owner": "ownerId", "#status": "status" },
+          ExpressionAttributeValues: { ":owner": ownerId, ":queued": "QUEUED", ":running": "RUNNING" },
+          Select: "COUNT",
+          ExclusiveStartKey: lastKey,
+        }));
+        count += result.Count ?? 0;
+        lastKey = result.LastEvaluatedKey;
+      } while (lastKey);
+      return count;
+    },
+
     async createReport(key, range) {
+      if (!/^[1-9]\d*$/.test(env.REPORT_RETENTION_DAYS ?? "")) throw new Error("REPORT_RETENTION_DAYS must be a positive integer");
+      const expiresAt = Math.floor(Date.now() / 1000) + Number(env.REPORT_RETENTION_DAYS) * 86400;
       try {
         await ddb.send(new PutCommand({
           TableName: env.REPORTS_TABLE_NAME,
-          Item: { ...key, ...range, status: "QUEUED", createdAt: new Date().toISOString() },
+          Item: { ...key, ...range, status: "QUEUED", createdAt: new Date().toISOString(), expiresAt },
           ConditionExpression: "attribute_not_exists(ownerId)",
         }));
         return true;

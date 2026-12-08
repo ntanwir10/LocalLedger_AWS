@@ -63,3 +63,8 @@ variable "worker_max_concurrency" {
     error_message = "The report queue supports an integer concurrency limit from 2 to 1000."
   }
 }
+
+variable "permissions_boundary_arn" {
+  description = "Managed policy ARN that bounds the report worker and pipe roles."
+  type        = string
+}

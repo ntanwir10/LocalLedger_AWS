@@ -11,6 +11,7 @@ export AWS_PROFILE=localledger-dev-plan
 export AWS_REGION=us-east-2
 export TF_WORKSPACE=default
 aws sts get-caller-identity --query Account --output text
+bash platform/package-lambdas.sh
 terraform -chdir=terraform init -reconfigure -input=false -lockfile=readonly \
   -backend-config="bucket=$state_bucket" \
   -backend-config="region=$AWS_REGION" \
@@ -19,7 +20,7 @@ terraform -chdir=terraform init -reconfigure -input=false -lockfile=readonly \
 terraform -chdir=terraform plan -input=false -lock-timeout=3m -var-file=dev.tfvars
 ```
 
-Inspect plan output in a private terminal. Use the GitHub deployment workflow for the reviewed apply. Reinitialize the backend when switching environments, and verify the target account before every plan.
+The plan reads the Lambda ZIP that `bash platform/package-lambdas.sh` writes to `terraform/.terraform/`. Without it the plan fails its archive precondition. Inspect plan output in a private terminal. Use the GitHub deployment workflow for the reviewed apply. Reinitialize the backend when switching environments, and verify the target account before every plan.
 
 ## Smoke checks
 
@@ -75,16 +76,24 @@ Expect `{"authenticated":true}`. Verify rejection with an expired token or a tok
 
 ## Ledger and report routes
 
-Managed Cognito uses `sub` for ownership and grants the public client access to `ledger/transactions.read` and `ledger/reports.write`. Request the scope needed by the route during authorization. For an external issuer, configure a stable owner claim and both scopes from its verified access-token contract. An issuer configured only for sessions keeps the health and session routes.
+Managed Cognito uses `sub` for ownership, keeps MFA optional with TOTP enabled, and grants the public client access to `ledger/transactions.read` and `ledger/reports.write`. Request the scope needed by the route during authorization. For an external issuer, configure a stable owner claim and both scopes from its verified access-token contract. An issuer configured only for sessions keeps the health and session routes.
 
 | Route | Required scope | Behavior |
 | --- | --- | --- |
 | `GET /api/transactions/{transactionId}` | Ledger read | Strongly consistent lookup within the caller's partition. |
 | `GET /api/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD` | Ledger read | Descending results for up to 90 days. Optional `limit` is 1–100. Pass `nextCursor` as `cursor` with the same dates and limit. |
-| `POST /api/reports` | Report write | Submit JSON `from` and `to` dates and an `Idempotency-Key` header. A matching retry returns the same job ID. A reused key with a different date range returns `409`. |
-| `GET /api/reports/{jobId}` | Ledger read | Poll the caller's job. A succeeded job returns a signed download URL valid for up to five minutes. |
+| `POST /api/reports` | Report write | Submit JSON `from` and `to` dates and an `Idempotency-Key` header. A matching retry returns the same job ID with `202`. A reused key with a different date range returns `409`. An owner with five `QUEUED` or `RUNNING` jobs receives `429` "Too many reports in progress". |
+| `GET /api/reports/{jobId}` | Ledger read | Poll the caller's job. A succeeded job returns a signed download URL valid for up to five minutes. Returns `404` once the job has expired. |
 
-Date listing and report creation return `503` until the [date index is verified and enabled](MIGRATION.md#verify-the-booking-date-index). Test with two users and a shared transaction ID to verify owner isolation. Use a synthetic report to verify the worker, then confirm the second user receives `404` for its job. Reports use NDJSON and fail with `SIZE_LIMIT_EXCEEDED` above 10,000 rows or 10 MiB. Use a smaller date range for a new request.
+Date listing and report creation return `503` until the [date index is verified and enabled](MIGRATION.md#verify-the-booking-date-index). Test with two users and a shared transaction ID to verify owner isolation. Use a synthetic report to verify the worker, then confirm the second user receives `404` for its job. Reports use NDJSON and fail with `SIZE_LIMIT_EXCEEDED` above 10,000 rows or 10 MiB. Use a smaller date range for a new request. The five-job cap counts the owner's active jobs at request time and is best effort, so concurrent requests can briefly exceed it.
+
+### Report retention
+
+Each job gets an `expiresAt` timestamp 30 days after creation. The API returns `404` for an expired job even before DynamoDB removes the row through the table's TTL on `expiresAt`. A lifecycle rule on the reports bucket expires `reports/` objects after 30 days, expires noncurrent versions after one day, aborts incomplete multipart uploads after one day, and removes expired delete markers. To change the period, edit `local.report_retention_days` in `terraform/main.tf` and deploy through the reviewed workflow. The API receives the value as `REPORT_RETENTION_DAYS`. Recovery of an expired report needs a new request.
+
+### Report job states
+
+A job moves from `QUEUED` to `RUNNING` to `SUCCEEDED` or `FAILED`. A failed job carries a `failureReason`, such as `SIZE_LIMIT_EXCEEDED`. `PROCESSING_FAILED` means the worker could not finish the job. The worker sets it on the fifth receive of the queue message, which equals the queue's `maxReceiveCount`, and also for a replayed job that earlier timeouts claimed more than five times. Such a job does not stay `RUNNING`. Submit a new request with a new idempotency key to retry.
 
 ## Domain and frontend publishing
 
@@ -99,14 +108,29 @@ Date listing and report creation return `503` until the [date index is verified 
 | CloudFront `/` returns `403` or `404` | Check distribution deployment status, selected origin, bucket policy for the exact distribution ARN, and the published `index.html` object. Keep asset access private at the S3 origin. |
 | The health route returns `502` or `504` | Check `/aws/apigateway/localledger-<env>-api` and `/aws/lambda/localledger-<env>-api`. Match by time and request path, then inspect Lambda errors, integration permissions and timeouts. |
 | Session route returns `401` or `403` | Verify issuer, expiry, audience or Cognito client ID, and the required scope. Check the callback hostname after a domain change. |
-| API returns `429` or database requests throttle | Check API rate and burst limits, Lambda concurrency, and DynamoDB throttle metrics. Inspect the traffic pattern before changing a limit. |
+| API returns `429` or database requests throttle | Check API rate and burst limits, Lambda concurrency, and DynamoDB throttle metrics. Inspect the traffic pattern before changing a limit. A `429` with "Too many reports in progress" comes from the per-owner cap of five active report jobs, not from throttling. |
+| API returns `500` | Search the API Lambda log group for `"event":"api_error"`. Each line records `route`, `error`, and `message`. Gateway-level failures carry `errorMessage`, `authorizerError`, or `integrationError` in the access log. |
+| A report is `FAILED` with `PROCESSING_FAILED` | Search the worker log group `/aws/lambda/localledger-<env>-report-worker` for `report_record_failed` (a failed receive, with `messageId`, `jobId`, `error`, and `message`) and `report_failed_final` (the job was marked failed). |
 | Alarms appear without email | Check the SNS subscription status and confirm the email invite. Review topics and alarms in the environment account. |
 
-The default log retention is 14 days in dev and 30 days in prod. Alarms cover API 5xx responses and p95 latency, Lambda errors and throttles, DynamoDB throttling, and report delivery, queue age and dead-letter queues. Use `alert_email` for initial delivery and confirm the subscription. Keep test and production alert recipients separate where feasible.
+The default log retention is 14 days in dev and 30 days in prod. API access logs are JSON lines with `requestId`, `routeKey`, `status`, `latencyMs`, `sourceIp`, `errorMessage`, `authorizerError`, and `integrationError`. These alarms exist per environment:
+
+| Alarm | Source |
+| --- | --- |
+| `<name>-api-5xx`, `<name>-api-latency-p95` | API Gateway |
+| `<name>-lambda-errors`, `<name>-lambda-throttles` | API Lambda |
+| `<name>-report-worker-errors`, `<name>-report-worker-throttles` | Report worker Lambda |
+| `<name>-dynamodb-ReadThrottleEvents`, `<name>-dynamodb-WriteThrottleEvents`, and the matching `<name>-dynamodb-date-index-*` alarms | Transactions table and date index |
+| `<name>-report-pipe-failures` | EventBridge Pipe |
+| `<name>-report-work-age` | Oldest message in the work queue above 15 minutes |
+| `<name>-report-outbox-dlq-visible`, `<name>-report-worker-dlq-visible` | Delivery and worker dead-letter queues |
+| `<name>-delivery-failed` | Optional scheduler dead-letter queue |
+
+Use `alert_email` for initial delivery and confirm the subscription. Keep test and production alert recipients separate where feasible.
 
 ### Recover stalled report jobs
 
-Inspect the pipe, both dead-letter queues, the work queue age, and the worker log group. A stream outage can outlast DynamoDB Streams retention, leaving an aged job in the table even if the queues are empty. After addressing the cause, inspect aged queued jobs and expired running leases with an operator identity that can scan and read the report jobs table. Replaying also requires `sqs:SendMessage` on the environment's report work queue. [DynamoDB Streams and EventBridge Pipes](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-dynamodb.html)
+Inspect the pipe, both dead-letter queues, the work queue age, and the worker log group for `report_record_failed` and `report_failed_final` events. A job whose message reached the dead-letter queue is normally already `FAILED` with `PROCESSING_FAILED`, so replay only `QUEUED` jobs and expired leases. A stream outage can outlast DynamoDB Streams retention, leaving an aged job in the table even if the queues are empty. After addressing the cause, inspect aged queued jobs and expired running leases with an operator identity that can scan and read the report jobs table. Replaying also requires `sqs:SendMessage` on the environment's report work queue. [DynamoDB Streams and EventBridge Pipes](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes-dynamodb.html)
 
 ```sh
 npm ci --prefix platform --ignore-scripts

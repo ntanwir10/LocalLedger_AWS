@@ -3,11 +3,6 @@ output "api_endpoint" {
   value       = aws_apigatewayv2_api.http.api_endpoint
 }
 
-output "api_id" {
-  description = "API Gateway HTTP API ID."
-  value       = aws_apigatewayv2_api.http.id
-}
-
 output "function_name" {
   description = "Name of the API Lambda function."
   value       = aws_lambda_function.api.function_name

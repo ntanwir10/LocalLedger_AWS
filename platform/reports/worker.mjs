@@ -18,22 +18,18 @@ function messageKey(body) {
   return { ownerId, jobId };
 }
 
-export function createWorker({ store = createStore(), clock = Date.now, claimToken = randomUUID } = {}) {
-  async function processRecord(record) {
-    const key = messageKey(record.body);
-    const now = clock();
-    const token = claimToken();
-    const job = await store.claimReport(key, token, now, now + LEASE_MS);
-    if (!job) {
-      const existing = await store.getReport(key);
-      if (existing && existing.status !== "SUCCEEDED" && existing.status !== "FAILED") {
-        throw new Error("Report is still pending");
-      }
-      return;
-    }
+export function createWorker({ store = createStore(), clock = Date.now, claimToken = randomUUID, env = process.env } = {}) {
+  const maxReceives = Number(env.REPORT_MAX_RECEIVES) >= 1 ? Number(env.REPORT_MAX_RECEIVES) : 5;
 
+  async function work(key, token, job) {
     if (job.attempts > 1 && await store.reportObjectExists(key)) {
       await store.finishReport(key, token, "SUCCEEDED");
+      return;
+    }
+    // More claims than receives means earlier runs timed out or crashed before the catch below could record FAILED.
+    if (job.attempts > maxReceives) {
+      await store.finishReport(key, token, "FAILED", "PROCESSING_FAILED");
+      console.error(JSON.stringify({ event: "report_failed_final", jobId: key.jobId, attempts: job.attempts }));
       return;
     }
 
@@ -67,12 +63,38 @@ export function createWorker({ store = createStore(), clock = Date.now, claimTok
     await store.finishReport(key, token, "SUCCEEDED");
   }
 
+  async function processRecord(record) {
+    const key = messageKey(record.body);
+    const now = clock();
+    const token = claimToken();
+    const job = await store.claimReport(key, token, now, now + LEASE_MS);
+    if (!job) {
+      const existing = await store.getReport(key);
+      if (existing && existing.status !== "SUCCEEDED" && existing.status !== "FAILED") {
+        throw new Error("Report is still pending");
+      }
+      return;
+    }
+
+    try {
+      await work(key, token, job);
+    } catch (error) {
+      if (!(Number(record.attributes?.ApproximateReceiveCount) >= maxReceives)) throw error;
+      await store.finishReport(key, token, "FAILED", "PROCESSING_FAILED");
+      console.error(JSON.stringify({ event: "report_failed_final", jobId: key.jobId, messageId: record.messageId, error: error.name, message: error.message }));
+    }
+  }
+
   return async function handler(event) {
     const batchItemFailures = [];
     for (const record of event.Records) {
       try {
         await processRecord(record);
-      } catch {
+      } catch (error) {
+        let jobId;
+        try { jobId = messageKey(record.body).jobId; } catch {}
+        // an unparseable body is omitted from the message because JSON errors can quote it
+        console.error(JSON.stringify({ event: "report_record_failed", messageId: record.messageId, jobId, error: error.name, message: jobId && error.message }));
         batchItemFailures.push({ itemIdentifier: record.messageId });
       }
     }

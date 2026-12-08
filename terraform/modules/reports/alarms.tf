@@ -44,3 +44,20 @@ resource "aws_cloudwatch_metric_alarm" "pipe_failures" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = [var.alert_topic_arn]
 }
+
+resource "aws_cloudwatch_metric_alarm" "worker" {
+  for_each = toset(["Errors", "Throttles"])
+
+  alarm_name          = "${var.name}-report-worker-${lower(each.key)}"
+  alarm_description   = "At least one report worker Lambda ${lower(each.key)} event in five minutes."
+  namespace           = "AWS/Lambda"
+  metric_name         = each.key
+  dimensions          = { FunctionName = aws_lambda_function.worker.function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alert_topic_arn]
+}

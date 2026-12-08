@@ -83,6 +83,9 @@ test("report submissions are scoped and status only signs successful owner-owned
       async getReport(key) {
         return jobs.get(jobKey(key));
       },
+      async countActiveReports() {
+        return 0;
+      },
       async downloadUrl(key) {
         assert.equal(key.ownerId, "owner-1");
         return "https://example.test/signed";
@@ -107,4 +110,62 @@ test("report submissions are scoped and status only signs successful owner-owned
   assert.equal(succeeded.headers["cache-control"], "no-store");
   assert.equal(JSON.parse(succeeded.body).downloadUrl, "https://example.test/signed");
   assert.equal(JSON.parse(succeeded.body).downloadExpiresIn, 300);
+});
+
+test("report creation caps new active jobs but still honours idempotent retries", async () => {
+  const jobs = new Map();
+  let active = 0;
+  const handler = createHandler({
+    env,
+    store: {
+      async getReport({ jobId }) { return jobs.get(jobId); },
+      async countActiveReports() { return active; },
+      async createReport({ jobId }, dates) { jobs.set(jobId, dates); return true; },
+    },
+  });
+  const create = (key, body = range) => handler(event("POST /api/reports", {
+    headers: { "Idempotency-Key": key }, body: JSON.stringify(body),
+  }, "owner-1", [env.REPORT_WRITE_SCOPE]));
+  const first = await create("a");
+  assert.equal(first.statusCode, 202);
+  active = 5;
+  const retry = await create("a");
+  assert.equal(retry.statusCode, 202);
+  assert.equal(retry.body, first.body);
+  assert.equal((await create("a", { ...range, to: "2026-01-02" })).statusCode, 409);
+  const capped = await create("b");
+  assert.equal(capped.statusCode, 429);
+  assert.deepEqual(JSON.parse(capped.body), { message: "Too many reports in progress" });
+  active = 4;
+  assert.equal((await create("b")).statusCode, 202);
+});
+
+test("expired reports are hidden before DynamoDB TTL deletes them", async () => {
+  const jobId = "a".repeat(64);
+  const report = { ...range, status: "SUCCEEDED", createdAt: "2026-01-01T00:00:00.000Z" };
+  let stored = { ...report, expiresAt: Math.floor(Date.now() / 1000) - 1 };
+  const handler = createHandler({
+    env,
+    store: { async getReport() { return stored; }, async downloadUrl() { return "https://example.test/signed"; } },
+  });
+  const get = () => handler(event("GET /api/reports/{jobId}", { pathParameters: { jobId } }));
+  assert.equal((await get()).statusCode, 404);
+  stored = { ...report, expiresAt: Math.floor(Date.now() / 1000) + 60 };
+  assert.equal((await get()).statusCode, 200);
+});
+
+test("unexpected errors log one safe line and return a generic 500", async (t) => {
+  const logs = [];
+  t.mock.method(console, "error", (line) => logs.push(line));
+  const handler = createHandler({
+    env,
+    store: { async getTransaction() { throw Object.assign(new Error("boom"), { name: "SomeError" }); } },
+  });
+  const route = "GET /api/transactions/{transactionId}";
+  const result = await handler(event(route, { pathParameters: { transactionId: "secret-id" }, body: "secret-body" }));
+  assert.equal(result.statusCode, 500);
+  assert.deepEqual(JSON.parse(result.body), { message: "Internal server error" });
+  assert.deepEqual(logs.map((line) => JSON.parse(line)), [{ event: "api_error", route, error: "SomeError", message: "boom" }]);
+  assert.equal((await handler(event(route, { pathParameters: { transactionId: "" } }))).statusCode, 400);
+  assert.equal(logs.length, 1);
 });

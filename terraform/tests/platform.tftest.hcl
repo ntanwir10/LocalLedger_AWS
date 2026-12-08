@@ -1,5 +1,16 @@
 mock_provider "aws" {}
 
+# The mock returns a random partition, which the provider rejects in ARNs.
+override_data {
+  target = data.aws_partition.current
+  values = { partition = "aws" }
+}
+
+override_data {
+  target = module.reports.data.aws_partition.current
+  values = { partition = "aws" }
+}
+
 variables {
   aws_account_id = "123456789012"
   aws_region     = "us-east-2"

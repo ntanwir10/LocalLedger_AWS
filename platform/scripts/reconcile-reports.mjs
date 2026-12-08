@@ -95,7 +95,8 @@ async function main() {
 if (import.meta.main) {
   try {
     await main();
-  } catch {
+  } catch (error) {
+    console.error(`${error.name}: ${error.message}`);
     console.error("Report reconciliation failed. Usage: --table TABLE --queue-url URL [--older-than-minutes 15] [--apply]");
     process.exitCode = 1;
   }

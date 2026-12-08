@@ -89,3 +89,53 @@ test("report worker finishes oversized reports and retries only failed messages"
   });
   assert.deepEqual(finish, [["FAILED", "SIZE_LIMIT_EXCEEDED"]]);
 });
+
+const failingStore = (finish, extra = {}) => ({
+  async claimReport() { return { ...range, attempts: 1 }; },
+  async getReport() { return { status: "RUNNING" }; },
+  async listTransactions() { throw new Error("DynamoDB unavailable"); },
+  async finishReport(received, token, status, reason) { finish.push([status, reason]); },
+  ...extra,
+});
+const received = (count) => ({ ...record, attributes: { ApproximateReceiveCount: String(count) } });
+
+test("report worker marks the job FAILED only on the final receive and logs failures", async (t) => {
+  const logs = [];
+  t.mock.method(console, "error", (line) => logs.push(JSON.parse(line)));
+  const finish = [];
+  const worker = createWorker({ store: failingStore(finish), env: { REPORT_MAX_RECEIVES: "3" } });
+  assert.deepEqual(await run(worker, [received(2)]), retry);
+  assert.deepEqual(finish, []);
+  assert.deepEqual(await run(worker, [received(3)]), success);
+  assert.deepEqual(finish, [["FAILED", "PROCESSING_FAILED"]]);
+  assert.deepEqual(logs.map((log) => log.event), ["report_record_failed", "report_failed_final"]);
+  assert.equal(logs[0].jobId, key.jobId);
+  assert.equal(logs[0].messageId, record.messageId);
+  assert.equal(JSON.stringify(logs).includes(key.ownerId), false);
+});
+
+test("report worker defaults to 5 receives, rethrows if the FAILED update fails, and ignores pending leases", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const finish = [];
+  const worker = createWorker({ store: failingStore(finish), env: {} });
+  assert.deepEqual(await run(worker, [received(4)]), retry);
+  assert.deepEqual(await run(worker, [received(5)]), success);
+  const broken = createWorker({
+    store: failingStore(finish, { async finishReport() { throw new Error("down"); } }), env: {},
+  });
+  assert.deepEqual(await run(broken, [received(5)]), retry);
+  const pending = createWorker({ store: failingStore(finish, { async claimReport() {} }), env: {} });
+  assert.deepEqual(await run(pending, [received(9)]), retry);
+  assert.equal(finish.length, 1);
+});
+
+test("a replayed job claimed more times than the receive limit fails instead of looping on timeouts", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const finish = [];
+  const store = failingStore(finish, {
+    async claimReport() { return { ...range, attempts: 6 }; },
+    async reportObjectExists() { return false; },
+  });
+  assert.deepEqual(await run(createWorker({ store, env: {} }), [received(1)]), success);
+  assert.deepEqual(finish, [["FAILED", "PROCESSING_FAILED"]]);
+});

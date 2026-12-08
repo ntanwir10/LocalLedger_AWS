@@ -36,6 +36,8 @@ Populate `bookingKey` for every imported or updated transaction with `deriveBook
 Freeze transaction imports and writers during the final base-table and index verification. Use a migration identity with `dynamodb:Scan` and `dynamodb:UpdateItem` on the target table and `dynamodb:Query` on its date index. Run the inspection first. Use the table and index names from the target deployment outputs.
 
 ```sh
+transactions_table="$(terraform -chdir=terraform output -raw transactions_table_name)"
+date_index="$(terraform -chdir=terraform output -raw transactions_date_index_name)"
 npm ci --prefix platform --ignore-scripts
 node platform/scripts/backfill-booking-keys.mjs --table "$transactions_table"
 node platform/scripts/backfill-booking-keys.mjs --table "$transactions_table" --apply

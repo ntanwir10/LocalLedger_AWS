@@ -6,16 +6,31 @@ variable "name" {
 variable "jwt_issuer" {
   description = "Exact OIDC issuer URL for access tokens."
   type        = string
+
+  validation {
+    condition     = startswith(var.jwt_issuer, "https://")
+    error_message = "The JWT issuer must be an https:// URL."
+  }
 }
 
 variable "jwt_audience" {
   description = "Accepted API Gateway JWT audiences or client IDs."
   type        = list(string)
+
+  validation {
+    condition     = length(var.jwt_audience) > 0 && alltrue([for audience in var.jwt_audience : trimspace(audience) != ""])
+    error_message = "Provide at least one JWT audience, and no blank entries."
+  }
 }
 
 variable "session_scope" {
   description = "OAuth scope required for the session endpoint."
   type        = string
+
+  validation {
+    condition     = can(regex("^[^[:space:]]+$", var.session_scope))
+    error_message = "The session scope must be non-empty and contain no whitespace."
+  }
 }
 
 variable "ledger_routes_enabled" {
@@ -26,16 +41,31 @@ variable "ledger_routes_enabled" {
 variable "ledger_owner_claim" {
   description = "Verified JWT claim identifying the transaction owner."
   type        = string
+
+  validation {
+    condition     = var.ledger_owner_claim == null || can(regex("^[^[:space:]]+$", var.ledger_owner_claim))
+    error_message = "ledger_owner_claim must be null or non-empty with no whitespace."
+  }
 }
 
 variable "ledger_read_scope" {
   description = "OAuth scope for transaction and report reads."
   type        = string
+
+  validation {
+    condition     = var.ledger_read_scope == null || can(regex("^[^[:space:]]+$", var.ledger_read_scope))
+    error_message = "ledger_read_scope must be null or non-empty with no whitespace."
+  }
 }
 
 variable "report_write_scope" {
   description = "OAuth scope for report creation."
   type        = string
+
+  validation {
+    condition     = var.report_write_scope == null || can(regex("^[^[:space:]]+$", var.report_write_scope))
+    error_message = "report_write_scope must be null or non-empty with no whitespace."
+  }
 }
 
 variable "ledger_date_index_ready" {
@@ -108,4 +138,14 @@ variable "api_capacity" {
     memory_mib   = number
     p95_alarm_ms = number
   })
+}
+
+variable "report_retention_days" {
+  description = "Days generated reports remain downloadable."
+  type        = number
+}
+
+variable "permissions_boundary_arn" {
+  description = "Managed policy ARN that bounds the API Lambda role."
+  type        = string
 }

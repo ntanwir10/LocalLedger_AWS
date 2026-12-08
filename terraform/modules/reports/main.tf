@@ -1,12 +1,17 @@
 terraform {
   required_providers {
-    aws = { source = "hashicorp/aws" }
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 6.0"
+    }
   }
 }
 
 locals {
   worker_name    = "${var.name}-report-worker"
   worker_timeout = 60
+  # Shared by the queue redrive policy and the worker, which fails a job on its last attempt.
+  max_receive_count = 5
 }
 
 resource "aws_dynamodb_table" "jobs" {
@@ -31,6 +36,11 @@ resource "aws_dynamodb_table" "jobs" {
   point_in_time_recovery {
     enabled = true
   }
+
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
 }
 
 resource "aws_cloudwatch_log_group" "worker" {
@@ -39,7 +49,8 @@ resource "aws_cloudwatch_log_group" "worker" {
 }
 
 resource "aws_iam_role" "worker" {
-  name = local.worker_name
+  name                 = local.worker_name
+  permissions_boundary = var.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -102,6 +113,7 @@ resource "aws_lambda_function" "worker" {
       TRANSACTIONS_DATE_INDEX = var.transactions_date_index_name
       REPORTS_TABLE_NAME      = aws_dynamodb_table.jobs.name
       REPORTS_BUCKET_NAME     = var.reports_bucket_name
+      REPORT_MAX_RECEIVES     = tostring(local.max_receive_count)
     }
   }
 
