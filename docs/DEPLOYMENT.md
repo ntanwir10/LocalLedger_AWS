@@ -65,7 +65,7 @@ The `workload_boundary_policy_arn` and `workload_roles_policy_arn` outputs name 
 
 ## 3. Configure GitHub environments
 
-Before bootstrap, create `dev-plan`, `dev`, `prod-plan`, and `prod`. Restrict deployment branches to `main` on all four environments. Require the `Validate platform` CI check on `main`. On `prod`, require an independent reviewer, enable prevention of self-review, and disable administrator bypass. The production apply job checks the recorded approval before it requests AWS credentials. Development deploys on manual dispatch and can also pause for an environment review if configured. [GitHub environment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+Before bootstrap, create `dev-plan`, `dev`, `prod-plan`, and `prod`. Restrict deployment branches to `main` on all four environments. Require the `Validate platform` and `Floci integration` CI checks on `main`. On `prod`, require an independent reviewer, enable prevention of self-review, and disable administrator bypass. The production apply job checks the recorded approval before it requests AWS credentials. Development deploys on manual dispatch and can also pause for an environment review if configured. [GitHub environment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
 
 After bootstrap, set these variables from its outputs and the selected AWS account and region.
 
@@ -109,7 +109,8 @@ These settings are configured in the GitHub repository. Terraform and the workfl
 
 | Setting | Value |
 | --- | --- |
-| Ruleset `protect-main` | Active on the default branch. Changes need a pull request with 0 required approvals, because the repository has one maintainer. The `Validate platform` check from GitHub Actions must pass. Force pushes and branch deletion are blocked. There are no bypass actors. |
+| Ruleset `protect-main` | Active on the default branch. Changes need a pull request with 0 required approvals, because the repository has one maintainer. The `Validate platform` and `Floci integration` checks from GitHub Actions must pass. Force pushes and branch deletion are blocked. There are no bypass actors. |
+| Merged branches | Deleted automatically when their pull request merges. |
 | Environments | `dev-plan`, `dev`, `prod-plan`, and `prod`, as in step 3. Each allows deployments from `main` only and has admin bypass disabled. `prod` requires the owner as reviewer and prevents self-review. |
 | Dependabot alerts | Enabled, with security updates. `.github/dependabot.yml` opens weekly update pull requests for Actions, `platform` npm dependencies, and both Terraform roots. |
 | Actions policy | Actions must be pinned to a full-length commit SHA. All workflows already pin them. |
@@ -117,4 +118,4 @@ These settings are configured in the GitHub repository. Terraform and the workfl
 
 `prod` stays locked until a second reviewer exists, because the owner cannot approve their own deployment. `deploy.yml` also requires an approver other than the actor.
 
-CI runs an `npm audit` for production dependencies, actionlint for the workflows, shellcheck for `platform/package-lambdas.sh` and `terraform/floci/*.sh`, and a Trivy scan of the Terraform configuration. Trivy blocks on HIGH and CRITICAL findings except those recorded in `.trivyignore`. The accepted findings are in [Accepted risks and decisions](../ARCHITECTURE.md#accepted-risks-and-decisions). The non-required `Floci integration` job runs the Floci image, `terraform/floci/run.sh up` and `terraform/floci/smoke.sh` on pull requests and pushes to `main`.
+CI runs an `npm audit` for production dependencies, actionlint for the workflows, shellcheck for `platform/package-lambdas.sh` and `terraform/floci/*.sh`, and a Trivy scan of the Terraform configuration. Trivy blocks on HIGH and CRITICAL findings except those recorded in `.trivyignore`. The accepted findings are in [Accepted risks and decisions](../ARCHITECTURE.md#accepted-risks-and-decisions). The required `Floci integration` job runs the Floci image, `terraform/floci/run.sh up` and `terraform/floci/smoke.sh` on pull requests and pushes to `main`.
