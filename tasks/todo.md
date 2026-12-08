@@ -7,8 +7,9 @@
 - [x] Architecture diagram re-pin (#13)
 - [x] Local Floci deploy and smoke checks (#15)
 - [x] Documentation and CI work (#16)
+- [x] Doc fixes (#17)
+- [x] Make `Floci integration` a required check
 - [ ] First real-AWS deployment (account choice, see `docs/DEPLOYMENT.md`)
 - [ ] Live-only checks on a real deployment
 - [ ] Decide arm64, API memory, CloudFront price class, WAF and customer-managed keys
-- [ ] Make `Floci integration` a required check after it passes reliably
 - [ ] Add a second reviewer so `prod` can deploy
