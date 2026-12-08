@@ -10,6 +10,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # lib-dynamodb requires a matching client-dynamodb, so the SDK packages must move together.
+    groups:
+      aws-sdk:
+        patterns:
+          - "@aws-sdk/*"
   - package-ecosystem: terraform
     directory: /terraform
     schedule:
