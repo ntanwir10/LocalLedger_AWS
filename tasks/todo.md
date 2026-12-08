@@ -6,7 +6,7 @@
 - [x] Repository protections and Dependabot
 - [x] Architecture diagram re-pin (#13)
 - [x] Local Floci deploy and smoke checks (#15)
-- [x] Documentation and CI work in this PR
+- [x] Documentation and CI work (#16)
 - [ ] First real-AWS deployment (account choice, see `docs/DEPLOYMENT.md`)
 - [ ] Live-only checks on a real deployment
 - [ ] Decide arm64, API memory, CloudFront price class, WAF and customer-managed keys

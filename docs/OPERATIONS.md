@@ -27,13 +27,13 @@ The plan reads the Lambda ZIP that `bash platform/package-lambdas.sh` writes to 
 [Floci](https://floci.io/floci/) emulates the AWS APIs on `localhost:4566`, so both Terraform roots and the smoke checks run without an AWS account. Install Docker, the `floci` CLI, Terraform, Node.js 24 and `jq`.
 
 ```sh
-floci aws start --detach --persist ~/.floci/data/localledger
+floci aws start --detach --image floci/floci:2.6.0 --persist ~/.floci/data/localledger
 floci aws wait --timeout 3m
 bash terraform/floci/run.sh up
 bash terraform/floci/smoke.sh
 ```
 
-`run.sh` checks `http://localhost:4566/_floci/health`, so the emulator can be started with `floci aws start` or with `docker run -d --name floci -p 127.0.0.1:4566:4566 -v /var/run/docker.sock:/var/run/docker.sock floci/floci:2.6.0`. CI runs the same deploy and smoke checks in the `Floci integration` job.
+`run.sh` checks `http://localhost:4566/_floci/health`, so the emulator can be started with `floci aws start` or with `docker run -d --name floci -p 127.0.0.1:4566:4566 -v /var/run/docker.sock:/var/run/docker.sock floci/floci:2.6.0`. CI runs the same deploy and smoke checks in the `Floci integration` job. Keep the image version in both commands equal to the one `.github/workflows/ci.yml` pins, so local runs match CI.
 
 `run.sh` builds the Lambda ZIP, then applies the bootstrap and platform roots with the provider override in `terraform/floci/`. It copies the override into each root as the git-ignored `floci_override.tf` and removes it on exit, so CI and real deployments never load it. The run uses Floci's fake `test` credentials, hides your AWS profiles, keeps `allowed_account_ids` set to Floci's account `000000000000`, and stores state in git-ignored `floci.tfstate` files. `run.sh plan` previews changes instead.
 

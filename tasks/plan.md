@@ -8,7 +8,7 @@
 - Repository protections and Dependabot.
 - Architecture diagram re-pin (#13).
 - Local Floci deploy and smoke checks (#15): bootstrap 17 resources, platform 74, 12 of 12 smoke checks.
-- This PR's documentation and CI work: accepted risks, blocking Trivy scan, actionlint, shellcheck, and the Floci integration job.
+- Documentation and CI work (#16): accepted risks, blocking Trivy scan, actionlint, shellcheck, and the Floci integration job.
 
 ## Remaining work
 
