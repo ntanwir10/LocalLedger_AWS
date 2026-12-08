@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/ntanwir10/LocalLedger_AWS.git",
-      "revision": "7fcf98ad66cbc675fe69e5ff0191f1b1b3957d0a"
+      "revision": "0459dd9c0be85be96e39e6f22f19ab879130c07d"
     }
   },
   "components": [
@@ -37,7 +37,7 @@
       "id": "issuer",
       "type": "security",
       "label": "Cognito or OIDC",
-      "sublabel": "Invite-only \u00b7 opt. TOTP",
+      "sublabel": "Invite-only · opt. TOTP",
       "pos": [
         38,
         40
@@ -54,13 +54,13 @@
         },
         {
           "path": "terraform/modules/identity/main.tf",
-          "line": 27,
-          "end_line": 36
+          "line": 12,
+          "end_line": 38
         },
         {
           "path": "terraform/modules/identity/main.tf",
-          "line": 59,
-          "end_line": 80
+          "line": 50,
+          "end_line": 94
         }
       ]
     },
@@ -68,7 +68,7 @@
       "id": "edge",
       "type": "cloud",
       "label": "CloudFront",
-      "sublabel": "Default \u2192 S3 \u00b7 /api \u2192 API",
+      "sublabel": "Default → S3 · /api → API",
       "pos": [
         288,
         170
@@ -80,8 +80,8 @@
       "sources": [
         {
           "path": "terraform/modules/edge/main.tf",
-          "line": 83,
-          "end_line": 150
+          "line": 84,
+          "end_line": 151
         },
         {
           "path": "terraform/modules/edge/rewrite.js",
@@ -94,7 +94,7 @@
       "id": "site",
       "type": "database",
       "label": "S3 web origin",
-      "sublabel": "Private \u00b7 OAC only",
+      "sublabel": "Private · OAC only",
       "pos": [
         288,
         300
@@ -106,13 +106,13 @@
       "sources": [
         {
           "path": "terraform/modules/edge/main.tf",
-          "line": 17,
-          "end_line": 67
+          "line": 18,
+          "end_line": 68
         },
         {
           "path": "terraform/modules/edge/main.tf",
-          "line": 152,
-          "end_line": 164
+          "line": 153,
+          "end_line": 179
         }
       ]
     },
@@ -120,7 +120,7 @@
       "id": "gateway",
       "type": "cloud",
       "label": "API Gateway HTTP API",
-      "sublabel": "JWT authorizer \u00b7 6 routes",
+      "sublabel": "JWT authorizer · 6 routes",
       "pos": [
         538,
         170
@@ -132,8 +132,8 @@
       "sources": [
         {
           "path": "terraform/modules/runtime/main.tf",
-          "line": 127,
-          "end_line": 216
+          "line": 129,
+          "end_line": 223
         },
         {
           "path": "terraform/modules/runtime/main.tf",
@@ -146,7 +146,7 @@
       "id": "api",
       "type": "backend",
       "label": "API Lambda",
-      "sublabel": "Node 24 \u00b7 live alias",
+      "sublabel": "Node 24 · live alias",
       "pos": [
         788,
         170
@@ -158,13 +158,13 @@
       "sources": [
         {
           "path": "platform/api/index.mjs",
-          "line": 45,
-          "end_line": 117
+          "line": 46,
+          "end_line": 131
         },
         {
           "path": "terraform/modules/runtime/main.tf",
-          "line": 38,
-          "end_line": 125
+          "line": 86,
+          "end_line": 127
         }
       ]
     },
@@ -184,8 +184,8 @@
       "sources": [
         {
           "path": "terraform/modules/data/main.tf",
-          "line": 11,
-          "end_line": 52
+          "line": 14,
+          "end_line": 55
         },
         {
           "path": "platform/api/storage.mjs",
@@ -198,7 +198,7 @@
       "id": "gsi",
       "type": "database",
       "label": "by-owner-booking-date",
-      "sublabel": "GSI \u00b7 bookingKey sort",
+      "sublabel": "GSI · bookingKey sort",
       "pos": [
         1038,
         300
@@ -210,8 +210,8 @@
       "sources": [
         {
           "path": "terraform/modules/data/main.tf",
-          "line": 33,
-          "end_line": 52
+          "line": 36,
+          "end_line": 50
         },
         {
           "path": "platform/api/storage.mjs",
@@ -224,7 +224,7 @@
       "id": "bucket",
       "type": "database",
       "label": "S3 reports bucket",
-      "sublabel": "Private \u00b7 NDJSON exports",
+      "sublabel": "Private · NDJSON exports",
       "pos": [
         788,
         40
@@ -236,13 +236,13 @@
       "sources": [
         {
           "path": "terraform/modules/data/main.tf",
-          "line": 54,
-          "end_line": 109
+          "line": 57,
+          "end_line": 152
         },
         {
           "path": "platform/api/storage.mjs",
-          "line": 122,
-          "end_line": 143
+          "line": 144,
+          "end_line": 165
         }
       ]
     },
@@ -250,7 +250,7 @@
       "id": "jobs",
       "type": "database",
       "label": "Report jobs table",
-      "sublabel": "Stream NEW_IMAGE \u00b7 lease",
+      "sublabel": "Stream NEW_IMAGE · lease",
       "pos": [
         788,
         300
@@ -262,13 +262,13 @@
       "sources": [
         {
           "path": "terraform/modules/reports/main.tf",
-          "line": 12,
-          "end_line": 34
+          "line": 17,
+          "end_line": 44
         },
         {
           "path": "platform/api/storage.mjs",
           "line": 59,
-          "end_line": 120
+          "end_line": 116
         }
       ]
     },
@@ -288,8 +288,8 @@
       "sources": [
         {
           "path": "terraform/modules/reports/delivery.tf",
-          "line": 54,
-          "end_line": 109
+          "line": 80,
+          "end_line": 110
         }
       ]
     },
@@ -318,7 +318,7 @@
       "id": "worker",
       "type": "backend",
       "label": "Report worker Lambda",
-      "sublabel": "live alias \u00b7 capped",
+      "sublabel": "live alias · capped",
       "pos": [
         788,
         430
@@ -331,12 +331,12 @@
         {
           "path": "platform/reports/worker.mjs",
           "line": 21,
-          "end_line": 83
+          "end_line": 86
         },
         {
           "path": "terraform/modules/reports/main.tf",
-          "line": 88,
-          "end_line": 133
+          "line": 99,
+          "end_line": 145
         }
       ]
     },
@@ -357,11 +357,11 @@
         {
           "path": "terraform/modules/reports/delivery.tf",
           "line": 12,
-          "end_line": 19
+          "end_line": 18
         },
         {
           "path": "terraform/modules/reports/delivery.tf",
-          "line": 79,
+          "line": 92,
           "end_line": 94
         }
       ]
@@ -430,12 +430,12 @@
         {
           "path": "terraform/modules/reports/alarms.tf",
           "line": 1,
-          "end_line": 46
+          "end_line": 63
         },
         {
           "path": "terraform/modules/data/main.tf",
-          "line": 111,
-          "end_line": 146
+          "line": 154,
+          "end_line": 189
         }
       ]
     },
@@ -476,8 +476,13 @@
       "sources": [
         {
           "path": "terraform/modules/automation/main.tf",
-          "line": 7,
-          "end_line": 69
+          "line": 10,
+          "end_line": 12
+        },
+        {
+          "path": "terraform/modules/automation/main.tf",
+          "line": 49,
+          "end_line": 73
         }
       ]
     },
@@ -497,13 +502,18 @@
       "sources": [
         {
           "path": "terraform/modules/automation/main.tf",
-          "line": 11,
-          "end_line": 15
+          "line": 14,
+          "end_line": 18
         },
         {
           "path": "terraform/modules/automation/main.tf",
-          "line": 58,
-          "end_line": 84
+          "line": 67,
+          "end_line": 69
+        },
+        {
+          "path": "terraform/modules/automation/main.tf",
+          "line": 75,
+          "end_line": 88
         }
       ]
     },
@@ -523,8 +533,8 @@
       "sources": [
         {
           "path": "terraform/modules/automation/main.tf",
-          "line": 45,
-          "end_line": 61
+          "line": 58,
+          "end_line": 70
         }
       ]
     },
@@ -544,8 +554,13 @@
       "sources": [
         {
           "path": "terraform/bootstrap/main.tf",
-          "line": 134,
-          "end_line": 200
+          "line": 211,
+          "end_line": 261
+        },
+        {
+          "path": "terraform/bootstrap/main.tf",
+          "line": 263,
+          "end_line": 318
         }
       ]
     },
@@ -566,17 +581,17 @@
         {
           "path": "terraform/modules/runtime/main.tf",
           "line": 38,
-          "end_line": 48
+          "end_line": 49
         },
         {
           "path": "terraform/modules/reports/main.tf",
-          "line": 41,
-          "end_line": 52
+          "line": 51,
+          "end_line": 62
         },
         {
           "path": "terraform/modules/reports/delivery.tf",
           "line": 38,
-          "end_line": 52
+          "end_line": 53
         }
       ]
     },
@@ -584,7 +599,7 @@
       "id": "gha",
       "type": "external",
       "label": "GitHub Actions",
-      "sublabel": "Package \u00b7 plan \u00b7 apply",
+      "sublabel": "Package · plan · apply",
       "pos": [
         38,
         690
@@ -597,17 +612,17 @@
         {
           "path": ".github/workflows/deploy.yml",
           "line": 30,
-          "end_line": 60
+          "end_line": 59
         },
         {
           "path": ".github/workflows/deploy.yml",
-          "line": 118,
-          "end_line": 207
+          "line": 114,
+          "end_line": 224
         },
         {
           "path": "terraform/bootstrap/main.tf",
-          "line": 134,
-          "end_line": 159
+          "line": 149,
+          "end_line": 167
         }
       ]
     },
@@ -627,8 +642,8 @@
       "sources": [
         {
           "path": "terraform/bootstrap/main.tf",
-          "line": 20,
-          "end_line": 132
+          "line": 29,
+          "end_line": 141
         }
       ]
     }
@@ -826,7 +841,7 @@
       "dot": "cyan",
       "title": "Edge and API",
       "items": [
-        "CloudFront serves the private S3 origin through OAC on the default behavior and sends /api and /api/* to the HTTP API with caching disabled and viewer headers forwarded, Host excluded. The default behavior uses CachingOptimized in the working tree.",
+        "CloudFront serves the private S3 origin through OAC on the default behavior and sends /api and /api/* to the HTTP API with caching disabled and viewer headers forwarded, Host excluded. The default behavior uses the CachingOptimized managed policy.",
         "GET /api/health is public. GET /api/session needs session.read. GET /api/transactions, GET /api/transactions/{transactionId} and GET /api/reports/{jobId} need transactions.read. POST /api/reports needs reports.write. The Lambda checks the scope again."
       ]
     },
@@ -834,7 +849,7 @@
       "dot": "violet",
       "title": "Identity",
       "items": [
-        "A managed Cognito pool is invite-only and exposes the session.read, transactions.read and reports.write scopes. TOTP MFA is OPTIONAL in the working tree. An external OIDC issuer can replace it.",
+        "A managed Cognito pool is invite-only and exposes the session.read, transactions.read and reports.write scopes. TOTP MFA is OPTIONAL. An external OIDC issuer can replace it.",
         "The API Gateway JWT authorizer validates issuer and audience. The ledger owner comes from the verified sub claim."
       ]
     },
@@ -843,7 +858,7 @@
       "title": "Report pipeline",
       "items": [
         "The API only reads and writes job rows and signs short-lived download URLs. Only the worker holds PutObject on the reports bucket.",
-        "A job insert with status QUEUED passes the Pipes filter into the SQS work queue. The worker leases the job, reads the GSI and writes NDJSON. Jobs expire by TTL and reports by a 30-day lifecycle rule, both working tree."
+        "A job insert with status QUEUED passes the Pipes filter into the SQS work queue. The worker leases the job, reads the GSI and writes NDJSON. Jobs expire by TTL and reports by a 30-day lifecycle rule."
       ]
     },
     {
@@ -857,8 +872,8 @@
       "dot": "rose",
       "title": "Trust and deployment",
       "items": [
-        "Bootstrap creates the workload permissions boundary. The four workload roles carry it in the working tree. GitHub OIDC plan and apply roles exchange a saved plan through the S3 state bucket, and the package job holds no AWS credentials.",
-        "Pinned to the committed HEAD. The boundary, TTL, lifecycle and MFA details exist only in the working tree."
+        "Bootstrap creates the workload permissions boundary. The four workload roles carry it as their permissions boundary. GitHub OIDC plan and apply roles exchange a saved plan through the S3 state bucket, and the package job holds no AWS credentials.",
+        "Pinned to commit 0459dd9, which contains the boundary, TTL, lifecycle, MFA and cache-policy details."
       ]
     }
   ]
