@@ -29,6 +29,13 @@ Map verified issuer and subject or tenant-scoped Entra object ID to the existing
 3. Reconcile exact key sets, per-record canonical digests, totals by owner and currency, report bytes and checksums, and all ledger-to-document references. Rehearse backup restoration. Record the observed transfer and verification times.
 4. If a write freeze cannot fit the measured transfer, design and rehearse a delta path with updates and deletes. The default Cosmos latest-version change feed omits hard deletes. Treat confirmed delete tracking as a cutover requirement. [Cosmos change feed modes](https://learn.microsoft.com/en-us/azure/cosmos-db/change-feed-modes)
 
+### Decide where report files go
+
+The AWS reports bucket holds only the files that the report worker writes, at `reports/<owner digest>/<jobId>.ndjson`. The API serves a file only for a completed job that belongs to the caller. A lifecycle rule deletes objects under `reports/` 30 days after they are written. A copied Azure file has no job, so the API cannot serve it, and a copy under `reports/` is deleted 30 days after the copy. [Report retention](OPERATIONS.md#report-retention)
+
+- **Files that users only download again.** Do not copy them. After the ledger import reconciles, a user can request a new report for the same dates. The new report uses the AWS NDJSON format, so confirm that the format is acceptable before cutover.
+- **Files under a legal hold or a retention period longer than 30 days.** Keep them in separate restricted archive storage with its own retention, for example an S3 bucket with Object Lock. Do not copy them into the reports bucket. [S3 Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)
+
 ### Verify the booking-date index
 
 Populate `bookingKey` for every imported or updated transaction with `deriveBookingKey(bookingDate, transactionId)` from [the ledger module](../platform/api/ledger.mjs). It combines the canonical UTC booking date and the transaction ID as `YYYY-MM-DD#transactionId`. Preserve the base table's `ownerId` and `transactionId` keys. Reject invalid keys before ingestion. DynamoDB omits items without an index key from global secondary indexes. [DynamoDB index behavior](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html)
