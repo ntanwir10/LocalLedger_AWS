@@ -133,6 +133,7 @@ jobs:
             > "$bundle/context.json"
           {
             echo '### Terraform plan resource actions'
+            # shellcheck disable=SC2016 # the backticks are literal Markdown in the job summary
             printf '\nCommit `%s` · environment `%s`\n\n' "$GITHUB_SHA" "$ENVIRONMENT"
             echo '| Address | Actions |'
             echo '| --- | --- |'

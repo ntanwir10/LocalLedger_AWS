@@ -4,6 +4,8 @@ LocalLedger's AWS infrastructure carries forward the serverless design from the 
 
 The published Azure repository contained Terraform and architecture artifacts. The AWS platform provides a static smoke page, health and session checks, and authenticated ledger reads and asynchronous reports. Date queries and report creation require verification of the target ledger index. [Original Azure source](https://github.com/ntanwir10/localLedger/tree/705d8cd1e99e8eb55b591fa6397315e17ae04362)
 
+The platform is not deployed to AWS. It is validated locally on the Floci emulator ([how to run it](docs/OPERATIONS.md#run-the-platform-locally-with-floci)).
+
 ## Architecture
 
 [![LocalLedger on AWS showing CloudFront, the static site, the JWT-protected API, the ledger and report jobs tables, the report queue, worker, and private reports bucket, monitoring, and optional scheduling](docs/localledger-architecture.svg)](https://ntanwir10.github.io/LocalLedger_AWS/)

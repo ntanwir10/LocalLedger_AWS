@@ -1,0 +1,12 @@
+# Trivy misconfiguration findings accepted for this platform. Each one is a recorded decision in
+# ARCHITECTURE.md (Accepted risks and decisions); revisit them there before removing a line.
+
+# S3 buckets use AWS-managed SSE-S3 encryption rather than a customer-managed KMS key.
+AWS-0132
+
+# The CloudFront distribution has no AWS WAF web ACL.
+AWS-0011
+
+# The alarm SNS topic is unencrypted: CloudWatch alarms cannot publish to a topic that uses the
+# AWS-managed aws/sns key, so encryption needs a customer-managed key with a CloudWatch key policy.
+AWS-0095

@@ -15,8 +15,9 @@ export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null
 export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
 export AWS_ENDPOINT_URL="$endpoint" TF_IN_AUTOMATION=true
 
-if ! floci aws status -o json | jq -e --arg e "$endpoint" '.state == "running" and .endpoint == $e' >/dev/null; then
-  echo "Floci is not running at $endpoint. Start it: floci aws start --detach && floci aws wait" >&2
+# The health URL works whether Floci was started by the floci CLI or by docker run (CI).
+if ! curl -fsS --max-time 5 "$endpoint/_floci/health" >/dev/null; then
+  echo "Floci is not reachable at $endpoint. Start it: floci aws start --detach && floci aws wait" >&2
   exit 1
 fi
 

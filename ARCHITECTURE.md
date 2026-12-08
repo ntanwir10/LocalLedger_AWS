@@ -76,3 +76,18 @@ The static smoke page links to the health endpoint. The operator walkthrough per
 - **Permissions boundary on workload roles.** The API, report worker, report pipe, and scheduled-job roles carry the `localledger-<env>-workload-boundary` policy that the bootstrap root creates. The apply role can create or change those roles only with that boundary set, and cannot delete or edit the boundary. A change to a workload role's inline policy cannot grant more than the boundary allows. [Deployment](docs/DEPLOYMENT.md#1-prepare-aws-permissions)
 - **Report retention.** Reports and their job rows expire after 30 days (`local.report_retention_days`). The API returns `404` for an expired job, a lifecycle rule expires the report objects, and DynamoDB TTL removes the job rows. Each owner can have at most five queued or running report jobs. [Report retention](docs/OPERATIONS.md#report-retention)
 - **Credential-free packaging.** The deployment workflow builds the Lambda ZIP in a job without AWS credentials. The plan job verifies the ZIP's SHA-256 before it runs Terraform. [Deployment](docs/DEPLOYMENT.md#4-plan-approve-apply-and-verify)
+
+## Accepted risks and decisions
+
+| Decision | Choice | Why | Revisit when |
+| --- | --- | --- | --- |
+| Encryption | AWS-managed keys (SSE-S3), no customer-managed keys. Trivy AWS-0132 is accepted. | A customer-managed key adds key policy and cost to manage. | A compliance requirement calls for key control. |
+| CloudFront WAF | None. Trivy AWS-0011 is accepted. | The WAF cost is not justified while there is no public traffic. | The site takes public traffic. |
+| Alarm topic encryption | None. Trivy AWS-0095 is accepted. | CloudWatch alarms cannot publish to a topic encrypted with the AWS-managed `aws/sns` key. Encryption needs a customer-managed key with a CloudWatch key policy. | A customer-managed key exists. |
+| Raw `execute-api` endpoint | Reachable. | CloudFront uses it as the API origin. The same JWT authorizer applies to direct calls. | The API has a custom domain, which allows disabling the default endpoint. |
+| Account security baseline | CloudTrail, GuardDuty, Config, Access Analyzer, and the account-level S3 public access block are assumed from the organization's landing zone. This repository does not provision them. | The landing zone owns account-wide controls. | The target account has no landing zone. |
+| Cognito MFA | Optional TOTP. | A browser sign-in UI that can enroll TOTP does not exist yet. | A browser sign-in UI exists. Then enforce MFA. |
+| Report cap | At most 5 active jobs per owner, best effort. Concurrent creates can briefly exceed it. | The check and the job write are not one atomic step. | Strict quotas are required. |
+| Lambda architecture and API memory | `x86_64` and 128 MiB (`api_capacity.memory_mib`) by default. | Neither arm64 nor larger memory has been measured. | A real deployment provides latency and cost measurements. |
+| CloudFront price class | Default, all edge locations. | The audience is not known. | The audience is known. Choose the price class by region. |
+| Validation status | Validated on the Floci emulator only. Not deployed to AWS. | No AWS account is in use. | A first real deployment. [Operations](docs/OPERATIONS.md#run-the-platform-locally-with-floci) lists what Floci does not cover. |
