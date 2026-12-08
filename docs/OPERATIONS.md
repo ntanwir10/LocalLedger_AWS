@@ -22,6 +22,30 @@ terraform -chdir=terraform plan -input=false -lock-timeout=3m -var-file=dev.tfva
 
 The plan reads the Lambda ZIP that `bash platform/package-lambdas.sh` writes to `terraform/.terraform/`. Without it the plan fails its archive precondition. Inspect plan output in a private terminal. Use the GitHub deployment workflow for the reviewed apply. Reinitialize the backend when switching environments, and verify the target account before every plan.
 
+## Run the platform locally with Floci
+
+[Floci](https://floci.io/floci/) emulates the AWS APIs on `localhost:4566`, so both Terraform roots and the smoke checks run without an AWS account. Install Docker, the `floci` CLI, Terraform, Node.js 24 and `jq`.
+
+```sh
+floci aws start --detach --persist ~/.floci/data/localledger
+floci aws wait --timeout 3m
+bash terraform/floci/run.sh up
+bash terraform/floci/smoke.sh
+```
+
+`run.sh` builds the Lambda ZIP, then applies the bootstrap and platform roots with the provider override in `terraform/floci/`. It copies the override into each root as the git-ignored `floci_override.tf` and removes it on exit, so CI and real deployments never load it. The run uses Floci's fake `test` credentials, hides your AWS profiles, keeps `allowed_account_ids` set to Floci's account `000000000000`, and stores state in git-ignored `floci.tfstate` files. `run.sh plan` previews changes instead.
+
+`smoke.sh` checks the site through CloudFront, the public and JWT-protected routes through the HTTP API, and a full report: date listing, job creation, stream, Pipes, SQS, worker, S3 object and signed download. A Cognito sign-in needs the browser code flow, so the script calls the API alias with the claims and scopes the JWT authorizer would pass.
+
+Floci differs from AWS in ways these checks do not cover:
+
+- CloudFront Functions are stored but not run, so browser-route rewrites do not apply. The script does not call `/api` through CloudFront because that origin is an AWS-style `execute-api` hostname.
+- The date index is served from the base table, so items without `bookingKey` are not left out as they are on AWS.
+- The report queue's maximum concurrency is not enforced.
+- After an apply, `run.sh plan` shows two in-place updates because Floci does not store the CloudFront Function's default tags or the latency alarm's `evaluate_low_sample_count_percentiles`.
+
+To start over, stop the emulator with `floci aws stop --remove`, delete `~/.floci/data/localledger`, and remove `terraform/floci.tfstate`, `terraform/bootstrap/floci.tfstate` and the `.terraform-floci/` directories.
+
 ## Smoke checks
 
 ```sh

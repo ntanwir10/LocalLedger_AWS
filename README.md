@@ -44,6 +44,7 @@ platform/
   web/                    Static origin smoke page
 terraform/
   bootstrap/              State bucket, GitHub OIDC trust, CI roles, workload permissions boundary
+  floci/                  Local deploy and smoke scripts for the Floci AWS emulator
   modules/
     automation/           Optional EventBridge schedule, DLQ, alarm
     data/                 DynamoDB ledger, private reports bucket, alarms
@@ -71,6 +72,8 @@ terraform -chdir=terraform/bootstrap validate
 terraform -chdir=terraform/bootstrap test
 node --test platform/api/*.test.mjs platform/reports/*.test.mjs platform/scripts/*.test.mjs terraform/modules/edge/rewrite.test.mjs
 ```
+
+To deploy both roots to a local AWS emulator and run end-to-end checks without an AWS account, see [Run the platform locally with Floci](docs/OPERATIONS.md#run-the-platform-locally-with-floci).
 
 ## Deploy development
 
