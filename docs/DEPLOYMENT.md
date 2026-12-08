@@ -111,6 +111,7 @@ These settings are configured in the GitHub repository. Terraform and the workfl
 | --- | --- |
 | Ruleset `protect-main` | Active on the default branch. Changes need a pull request with 0 required approvals, because the repository has one maintainer. The `Validate platform` and `Floci integration` checks from GitHub Actions must pass. Force pushes and branch deletion are blocked. There are no bypass actors. |
 | Merged branches | Deleted automatically when their pull request merges. |
+| Auto-merge | Allowed. A pull request queued for auto-merge merges only after the required checks pass. |
 | Environments | `dev-plan`, `dev`, `prod-plan`, and `prod`, as in step 3. Each allows deployments from `main` only and has admin bypass disabled. `prod` requires the owner as reviewer and prevents self-review. |
 | Dependabot alerts | Enabled, with security updates. `.github/dependabot.yml` opens weekly update pull requests for Actions, `platform` npm dependencies, and both Terraform roots. |
 | Actions policy | Actions must be pinned to a full-length commit SHA. All workflows already pin them. |
